@@ -173,13 +173,29 @@ test("connected and disconnected production sessions stay private through exit",
         await select(page);
         await failNativeDecode(page);
         await check();
+        await select(page);
+        for (const direction of ["Left", "Right", "Up", "Down"]) {
+          await page.keyboard.press(`Shift+Arrow${direction}`);
+          await page.keyboard.press("Enter");
+        }
+        await page.getByRole("button", { name: "Confirm four points" }).click();
+        await page.getByRole("button", { name: "Use anyway" }).click();
+        await expect(page.getByText(/Crop selected/)).toBeVisible();
+        await check();
+        await page.getByRole("button", { name: "Inspect at 100%" }).click();
+        await page.getByRole("button", { name: "Adjust framing" }).click();
+        await page.getByRole("button", { name: "Zoom in" }).click();
+        await expect(page.getByRole("button", { name: "Use anyway" })).toBeVisible();
+        await check();
         return session;
       }),
     );
     await setTimeout(61_000);
     for (const { page, check, simulatePagehide, close } of sessions) {
       await check();
+      const tile = await page.waitForSelector("canvas");
       await reset(page);
+      expect(await tile.evaluate((canvas) => [canvas.width, canvas.height])).toEqual([0, 0]);
       await check();
       await select(page);
       await check();
