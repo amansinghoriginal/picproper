@@ -83,62 +83,101 @@ test("choice works offline and is not restored on reload", async ({ page, contex
   await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
 });
 
-test("Privacy starts at the heading on every open, even after scrolling to Close", async ({
-  page,
-}) => {
-  await page.goto(root);
-  const privacy = page.getByRole("button", { name: /Privacy: No uploads/ });
-  const dialog = page.getByRole("dialog", { name: "Privacy" });
-  const heading = dialog.getByRole("heading", { name: "Privacy" });
-  const close = dialog.getByRole("button", { name: "Close" });
-  for (const [width, height] of [
-    [320, 568],
-    [568, 320],
-  ] as const) {
-    await page.setViewportSize({ width, height });
-    for (const useEscape of [false, true]) {
-      await privacy.tap();
-      await expect(heading).toBeFocused();
-      await expect(heading).toBeInViewport({ ratio: 1 });
-      expect(await dialog.evaluate((node) => node.scrollTop)).toBe(0);
-      await close.focus();
-      await expect(close).toBeInViewport();
-      expect(await dialog.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-      if (useEscape) await page.keyboard.press("Escape");
-      else await close.tap();
-      await expect(dialog).toBeHidden();
-      await expect(privacy).toBeFocused();
+for (const name of ["Privacy", "Help"]) {
+  test(`${name} keeps Close above scrolling content and reopens at the top`, async ({ page }) => {
+    await page.goto(root);
+    const trigger = page.getByRole("button", { name: new RegExp(`^${name}`) });
+    const dialog = page.getByRole("dialog", { name });
+    const heading = dialog.getByRole("heading", { name });
+    const close = dialog.getByRole("button", { name: "Close", exact: true });
+    const contents = dialog.getByRole("region", { name });
+    for (const [width, height] of [
+      [1280, 800],
+      [320, 568],
+      [568, 320],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const useEscape of [false, true]) {
+        await trigger.tap();
+        await expect(heading).toBeFocused();
+        await expect(heading).toBeInViewport({ ratio: 1 });
+        expect(await contents.evaluate((node) => node.scrollTop)).toBe(0);
+        if (name === "Help") {
+          await dialog.getByText("About PicProper", { exact: true }).tap();
+          await dialog.getByText(/GNU General Public License · version 3/).tap();
+        } else {
+          for (const summary of await contents.locator("summary").all()) await summary.tap();
+        }
+        const before = await close.boundingBox();
+        await contents.evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+        expect(await contents.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+        await expect(close).toBeInViewport({ ratio: 1 });
+        expect(await close.boundingBox()).toEqual(before);
+        expect(
+          await close.evaluate((button) => {
+            const box = button.getBoundingClientRect();
+            const heading = button.previousElementSibling?.getBoundingClientRect();
+            const body = button.nextElementSibling?.getBoundingClientRect();
+            const hit = (x: number, y: number) => button.contains(document.elementFromPoint(x, y));
+            return (
+              heading &&
+              body &&
+              heading.right < box.left &&
+              box.bottom < body.top &&
+              box.width >= 44 &&
+              box.height >= 44 &&
+              [box.left + 1, box.right - 1].every(
+                (x) => hit(x, box.top + 1) && hit(x, box.bottom - 1),
+              )
+            );
+          }),
+        ).toBe(true);
+        if (useEscape) await page.keyboard.press("Escape");
+        else if (width > 760) await close.click();
+        else await close.tap();
+        await expect(dialog).toBeHidden();
+        await expect(trigger).toBeFocused();
+      }
     }
-  }
-});
-
-test("a late offline status keeps the focused Privacy control in view", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto(root);
-  await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
-  const release = await page.evaluateHandle(() => {
-    document.documentElement.style.fontSize = "125%";
-    const workers = navigator.serviceWorker;
-    const get = workers.getRegistration.bind(workers);
-    let resume!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      resume = resolve;
-    });
-    workers.getRegistration = async (...args) => {
-      await gate;
-      return get(...args);
-    };
-    return resume;
   });
-  await page.getByRole("button", { name: /Privacy: No uploads/ }).tap();
-  const dialog = page.getByRole("dialog", { name: "Privacy" });
-  const status = dialog.locator("[aria-live]");
-  const close = dialog.getByRole("button", { name: "Close" });
-  await expect(status).toHaveText("Checking offline access…");
-  await close.focus();
-  await expect(close).toBeInViewport({ ratio: 1 });
-  await release.evaluate((resume) => resume());
-  await expect(status).toContainText("Ready to reopen offline");
-  await expect(close).toBeFocused();
-  await expect(close).toBeInViewport({ ratio: 1 });
-});
+}
+
+for (const target of ["Close", "summary"]) {
+  test(`a late offline status keeps the focused Privacy ${target} in view`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(root);
+    await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+    const release = await page.evaluateHandle(
+      (size: string) => {
+        document.documentElement.style.fontSize = size;
+        const workers = navigator.serviceWorker;
+        const get = workers.getRegistration.bind(workers);
+        let resume!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          resume = resolve;
+        });
+        workers.getRegistration = async (...args) => {
+          await gate;
+          return get(...args);
+        };
+        return resume;
+      },
+      target === "Close" ? "125%" : "200%",
+    );
+    await page.getByRole("button", { name: /Privacy: No uploads/ }).tap();
+    const dialog = page.getByRole("dialog", { name: "Privacy" });
+    const status = dialog.locator("[aria-live]");
+    const close = dialog.getByRole("button", { name: "Close" });
+    await expect(status).toHaveText("Checking offline access…");
+    const focused = target === "Close" ? close : dialog.locator("summary").first();
+    await focused.focus();
+    await expect(focused).toBeInViewport({ ratio: 1 });
+    await release.evaluate((resume) => resume());
+    await expect(status).toContainText("Ready to reopen offline");
+    await expect(focused).toBeFocused();
+    await expect(focused).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeInViewport({ ratio: 1 });
+  });
+}
