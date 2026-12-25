@@ -25,7 +25,13 @@ export function identifySource(): BuildSource {
   }
 }
 
-export function writePages(dir: string, source: BuildSource, style: string, mark: string) {
+export function writePages(
+  dir: string,
+  source: BuildSource,
+  style: string,
+  mark: string,
+  alpha = false,
+) {
   const notices = (
     <>
       <details>
@@ -52,8 +58,8 @@ export function writePages(dir: string, source: BuildSource, style: string, mark
   );
 
   const pages = {
-    Help: <Help />,
-    Privacy: <Privacy />,
+    Help: <Help alpha={alpha} />,
+    Privacy: <Privacy alpha={alpha} />,
     About: <About source={source}>{notices}</About>,
   };
   const files: Record<string, string> = {};
@@ -68,6 +74,7 @@ export function writePages(dir: string, source: BuildSource, style: string, mark
           />
           <meta httpEquiv="x-dns-prefetch-control" content="off" />
           <meta name="referrer" content="no-referrer" />
+          {alpha && <meta name="robots" content="noindex" />}
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>{`${title} · PicProper`}</title>
           <link rel="stylesheet" href={`./${style}`} />
@@ -75,7 +82,7 @@ export function writePages(dir: string, source: BuildSource, style: string, mark
         </head>
         <body className="reader">
           <header>
-            <div className="brand">PicProper</div>
+            <div className="brand">PicProper{alpha && <span className="alpha">Alpha</span>}</div>
             <nav>
               {Object.keys(pages).map((name) => (
                 <a

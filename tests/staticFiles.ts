@@ -51,5 +51,24 @@ export function release(
   return { dir, script, style, mark, staticFiles, expectedCache, version };
 }
 
-export const current = release("dist");
+function alphaRelease() {
+  const files: Record<string, string> = {};
+  function asset(path: string) {
+    files[path] = path.endsWith(".wasm") ? "application/wasm" : "application/octet-stream";
+    const hash = createHash("sha256")
+      .update(readFileSync(`dist-alpha/${path}`))
+      .digest("base64");
+    return { path, hash };
+  }
+  const inventory = {
+    wasm: asset("ort-wasm-simd-threaded.wasm"),
+    detector: asset("blazeface.onnx"),
+    mesh: asset("mesh.onnx"),
+    worker: asset("landmarks.js"),
+  };
+  const model = createHash("sha256").update(JSON.stringify(inventory)).digest("base64");
+  return release("dist-alpha", model, files);
+}
+
+export const current = process.env.PICPROPER_ALPHA_TEST === "1" ? alphaRelease() : release("dist");
 export const { script, style, mark, staticFiles } = current;

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { offlineReady } from "../offline";
+import { offlineCache } from "../offline";
 import { type Age, ages, photoTips } from "../profiles/usPassportPrint";
 import { About, type BuildSource, Help, PhotoTips, Privacy, repository } from "./Help";
 
@@ -99,8 +99,8 @@ export function Footer({
   useEffect(() => {
     if (open !== "Privacy" || offlineAtStartup === undefined) return;
     let current = true;
-    void offlineReady("check").then((result) => {
-      if (current) setChecked(result);
+    void offlineCache("check").then((result) => {
+      if (current) setChecked(result === true);
     });
     return () => {
       current = false;
@@ -165,7 +165,7 @@ export function Footer({
         </h2>
         {open === "Help" ? (
           <>
-            <Help />
+            <Help alpha={!!buildSource.alpha} />
             <details>
               <summary>About PicProper</summary>
               <About source={buildSource}>
@@ -178,7 +178,7 @@ export function Footer({
             </details>
           </>
         ) : (
-          <Privacy key={open}>
+          <Privacy key={open} alpha={!!buildSource.alpha}>
             <p aria-live="polite">
               {import.meta.env.DEV
                 ? "Development server: live updates use the network. Use the built app for offline access."

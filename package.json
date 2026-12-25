@@ -12,6 +12,8 @@
     "check": "biome check --error-on-warnings . && tsc --noEmit",
     "format": "biome format --write .",
     "build": "vite build",
+    "build:alpha": "vite build --config alpha.config.ts",
+    "test:alpha": "playwright test -c tests/alpha/playwright.config.ts",
     "models:prepare": "python3 -B tools/models/prepare.py",
     "models:verify": "node tools/models/verify.mjs",
     "models:test": "playwright test -c tests/landmarks/playwright.config.ts",

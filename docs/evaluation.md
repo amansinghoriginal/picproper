@@ -65,7 +65,15 @@ Playwright 1.66.1, one test worker. Startup measures module worker construction 
 | Firefox 162.0.1 | 242 | 4 / 15 |
 | WebKit 27.2 | 156 | 3 / 13 |
 
-The first fixture’s worker and three binary assets totaled 17,597,204 bytes (6,318,042 compressed separately with Node gzip level 9). A waiting update needs another complete cache. Tests on loopback checked missing and corrupt graphs, damaged waiting assets, offline activation, worker network denials, cancellation, stale replies and cleanup. In all three engines the downloaded individual PNG was byte-identical after correcting actual suggestions to the calibration Adult reference and after manually placing those same points and crown. These tests are not authorization to ship, use personal photos or make quality decisions. [#22](https://github.com/amansinghoriginal/picproper/issues/22) remains required.
+The first fixture’s worker and three binary assets totaled 17,597,204 bytes (6,318,042 compressed separately with Node gzip level 9). A waiting update needs another complete cache. Tests on loopback checked missing and corrupt graphs, damaged waiting assets, offline activation, worker network denials, cancellation, stale replies and cleanup. In all three engines the downloaded individual PNG was byte-identical after correcting actual suggestions to the calibration Adult reference and after manually placing those same points and crown.
+
+## Alpha editor
+
+The alpha permits editable eye and chin suggestions on the open photo before broad photographic evaluation, not automated quality or extra-face warnings. [#22](https://github.com/amansinghoriginal/picproper/issues/22) remains required before stable release. Never infer an accuracy estimate, acceptance or suitability from these checks.
+
+After [preparation and build](models.md#reproduce), `npm run test:alpha` runs the [ordinary picker](../tests/alpha/alpha.integration.ts) against `dist-alpha/`, not the drawing-only entry. With Playwright’s Chromium 161.0.8219.4, Firefox 162.0.1 and WebKit 27.2 on Mac, each engine returned three points on all 12 positive controls and none on all 14 negatives after closing the first tab and stopping the host. At 320 and 1280 CSS pixels, correcting all three points to the calibration Adult reference and adding the crown gave the same independently decoded PNG and JPEG pixels as entering the same four points manually with a missing graph. This compares each format against its own manual baseline.
+
+The suite also checks sample isolation, open-photo-only work in a batch, manual takeover, late replies, reset and reuse, corrupt worker bytes, denial of worker fetches and script imports, and the exact static cache. It does not measure real photos, physical phones, live hosting, printing or photographic accuracy.
 
 ## Final crop quality experiment
 

@@ -8,7 +8,7 @@ PicProper helps people turn photos they already have into inexpensive, print-rea
 | --- | --- |
 | Welcome | Choose Adult, Child or Baby for the batch. Select existing photos or try public samples. Keep samples separate from personal photos. |
 | Photos | Skip for one photo. Allow six photos on phones and twelve on wide screens. Explain limits; never silently drop files on import or resize. Add, remove or open any photo. Change batch guidance without reimporting. |
-| Align | Manually mark both eye centers, crown and chin. Correct and confirm all four points. Undo reverses one edit. Reset clears manual points. |
+| Align | Check both eye centers and the chin, suggested automatically in the alpha when possible. Mark the crown yourself. Correct and explicitly confirm all four points. Undo reverses one edit. Reset restores the initial marks, if any. |
 | Review | Show the clean crop and a short age-specific reminder, not a score. Show problems and corrections together. Offer 100% inspection, measurements, photo tips and adjustments on demand. Use or skip the photo, then advance. |
 | Save | Preview the actual 4 x 6 sheets. Offer individual 2 x 2 photos, copy counts, format options and expandable printing tips. Starting over clears the session. |
 
@@ -22,7 +22,9 @@ PicProper helps people turn photos they already have into inexpensive, print-rea
 
 See [photo rules](photo-rules.md) for how warnings and overrides work.
 
-For Help, use the [print profile](../src/profiles/usPassportPrint.ts): `photoTips` and `reviewPrompts` by age, `photoAdvice` for shared guidance, `warningText` for corrections, and `usPassportPrint` for the sources, review date, requirements and app preferences. Describe the manual path, not the [drawing experiment](evaluation.md#final-crop-review-controls). The app checks the framing calculated from the user’s marks, coverage and opacity, not whether the points are anatomically correct, the person is alone or the photo is suitable.
+In the [alpha editor](../README.md#try-the-alpha), try suggestions only for the open photo. No toggle or extra step. Explain what to check and prompt for the anatomical crown, never hair or headwear. Allow immediate manual input, including when inference is slow. If no suggestion is available, guide the user through all four points without speculating why. Keep every point editable. The manual build and demo start with no marks.
+
+For Help, use the [print profile](../src/profiles/usPassportPrint.ts): `photoTips` and `reviewPrompts` by age, `photoAdvice` for shared guidance, `warningText` for corrections, and `usPassportPrint` for the sources, review date, requirements and app preferences. Describe the available alignment path, not the [drawing-only warnings](evaluation.md#final-crop-review-controls). The app checks the framing calculated from the user’s marks, coverage and opacity, not whether the points are anatomically correct, the person is alone or the photo is suitable.
 
 ## Practice without personal photos
 

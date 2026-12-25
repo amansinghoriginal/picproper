@@ -24,6 +24,7 @@ Passport Exports/
 .models/
 node_modules/
 dist/
+dist-alpha/
 .vite/
 coverage/
 playwright-report/
