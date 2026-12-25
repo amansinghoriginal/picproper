@@ -50,11 +50,11 @@ async function inspect(page: Page, url: string) {
         leaks.push("service worker");
       const name = `picproper:${location.pathname}:${version}`;
       const names = await caches.keys();
-      if (names.length !== 1 || names[0] !== name) leaks.push("cache");
+      if (names.length !== 1 || names[0] !== name) leaks.push("cache name");
       else {
         const cache = await window.inspectCache(name);
         const keys = await cache.keys();
-        if (keys.length !== expectedCache.length) leaks.push("cache");
+        if (keys.length !== expectedCache.length) leaks.push("cache inventory");
         await Promise.all(
           expectedCache.map(async ({ path, type, hash }) => {
             const key = keys.find((key) => key.url === url + path);
@@ -67,11 +67,12 @@ async function inspect(page: Page, url: string) {
               [...file.headers].length !== 1 ||
               file.status !== 200
             ) {
-              leaks.push("cache");
+              leaks.push("cache metadata");
               return;
             }
             const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-            if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== hash) leaks.push("cache");
+            if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== hash)
+              leaks.push("cache contents");
           }),
         );
       }

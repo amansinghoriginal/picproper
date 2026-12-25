@@ -12,11 +12,12 @@ export async function serveBuild(base: string) {
     unavailable: "",
     failures: 0,
     stall: "",
-    sendHeaders: false,
+    stallStatus: 0,
     stalled: 0,
     pending: 0,
     worker: readFileSync("dist/sw.js", "utf8"),
     requests: 0,
+    scriptChecks: 0,
   };
   const server = createServer((request, response) => {
     control.requests++;
@@ -27,6 +28,7 @@ export async function serveBuild(base: string) {
       response.writeHead(404).end();
       return;
     }
+    if (path === "sw.js" && request.headers["service-worker"] === "script") control.scriptChecks++;
     if (control.unavailable === path) {
       control.failures++;
       response.writeHead(503).end();
@@ -37,8 +39,8 @@ export async function serveBuild(base: string) {
       control.pending++;
       response.on("close", () => control.pending--);
       // A deadline must cover the whole body, not just receipt of headers.
-      if (control.sendHeaders) {
-        response.writeHead(200, { "Content-Type": type });
+      if (control.stallStatus) {
+        response.writeHead(control.stallStatus, { "Content-Type": type });
         response.flushHeaders();
       }
       return;

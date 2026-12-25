@@ -18,7 +18,8 @@ export async function offlineReady(action: "prepare" | "check"): Promise<boolean
       if (!registration.active && action === "prepare") registration = await workers.ready;
       const worker = registration.active;
       if (registration.scope !== scope || worker?.scriptURL !== script) return false;
-      if (worker.state === "activating") {
+      // A queued statechange need not be the one that finishes activation.
+      while (worker.state === "activating") {
         await new Promise<void>((resolve) =>
           worker.addEventListener("statechange", () => resolve(), { once: true }),
         );

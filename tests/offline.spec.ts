@@ -5,7 +5,7 @@ import { serveBuild } from "./offlineServer";
 import { alignSquareChart } from "./printTest";
 import { openPrivate, root, watchDownloadUrls } from "./privacy";
 import { readPrintPng } from "./readPrintPng";
-import { mark, script, staticFiles } from "./staticFiles";
+import { mark, script, staticFiles, style } from "./staticFiles";
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 const picker = (page: Page) => page.locator("input[type=file]");
@@ -120,37 +120,45 @@ for (const base of ["/", "/picproper/"]) {
     }
   });
 
-  test(`evicted logo stalls at ${base} without blocking manual work or leaving requests open`, async ({
-    context,
-  }) => {
-    const host = await serveBuild(base);
-    try {
-      const first = await context.newPage();
-      await first.goto(host.url);
-      await status(first, true);
-      await evict(first, mark);
-      await first.close();
-      host.control.stall = mark;
-      host.control.sendHeaders = base === "/picproper/";
-      const page = await context.newPage();
-      await page.goto(host.url, { waitUntil: "domcontentloaded" });
-      await expect(picker(page)).toBeEnabled({ timeout: 7000 });
-      await expect(button(page, "Try 3 samples")).toBeEnabled();
-      expect(host.control.stalled).toBeGreaterThan(0);
-      expect(host.control.pending).toBe(0);
-      const requests = host.control.requests;
-      await status(page, false);
-      await picker(page).setInputFiles(png());
-      await expect(button(page, "Place left eye")).toBeFocused();
-      await button(page, /start over/i).click();
-      expect(host.control.requests).toBe(requests);
-      host.control.stall = "";
-      await page.reload();
-      await status(page, true);
-    } finally {
-      await host.stop();
-    }
-  });
+  for (const [asset, code] of [
+    [mark, base === "/" ? 0 : 200],
+    [mark, 503],
+    [style, 503],
+  ] as const) {
+    const kind = asset === mark ? "logo" : "stylesheet";
+    test(`evicted ${kind} stalls at ${base} (${code || "no headers"}) without leaving requests open`, async ({
+      context,
+    }) => {
+      const host = await serveBuild(base);
+      try {
+        const first = await context.newPage();
+        await first.goto(host.url);
+        await status(first, true);
+        await evict(first, asset);
+        await first.close();
+        host.control.stall = asset;
+        host.control.stallStatus = code;
+        const page = await context.newPage();
+        await page.goto(host.url, { waitUntil: "domcontentloaded" });
+        await expect(picker(page)).toBeEnabled({ timeout: 7000 });
+        expect(host.control.pending).toBe(0);
+        expect(host.control.stalled).toBeGreaterThan(0);
+        await expect(button(page, "Try 3 samples")).toBeEnabled();
+        const requests = host.control.requests;
+        await picker(page).setInputFiles(png());
+        await expect(button(page, "Place left eye")).toBeFocused();
+        expect(host.control.pending).toBe(0);
+        await button(page, /start over/i).click();
+        await status(page, false);
+        expect(host.control.requests).toBe(requests);
+        host.control.stall = "";
+        await page.reload();
+        await status(page, true);
+      } finally {
+        await host.stop();
+      }
+    });
+  }
 
   test(`evicted editor script at ${base} shows recovery if HTML loads but JS returns 503`, async ({
     context,
@@ -251,13 +259,27 @@ test("partial setup, corruption and eviction stay recoverable without background
     await host.start();
     await page.reload();
     await status(page, true);
-    const requests = host.control.requests;
+    // A browser can finish its own sw.js update check after reload. Privacy
+    // must not request any repair files or initiate a worker update itself.
+    const repairRequests = () => host.control.requests - host.control.scriptChecks;
+    const requests = repairRequests();
+    const updates = await page.evaluateHandle(() => {
+      const calls = { count: 0 };
+      const record = () => {
+        calls.count++;
+        throw new Error("Unexpected worker update");
+      };
+      navigator.serviceWorker.register = record;
+      ServiceWorkerRegistration.prototype.update = record;
+      return calls;
+    });
     await page.evaluate(async (script) => {
       const cache = await caches.open((await caches.keys())[0] ?? "");
       await cache.put(script, new Response("wrong bytes"));
     }, script);
     await status(page, false);
-    expect(host.control.requests).toBe(requests);
+    expect(repairRequests()).toBe(requests);
+    expect(await updates.jsonValue()).toEqual({ count: 0 });
     await host.stop();
     await page.reload();
     await expect(page.getByRole("heading")).toHaveText("PicProper isn’t available offline");

@@ -7,16 +7,24 @@ const editor = assets.filter((file) => file.type === "text/javascript" || file.t
 
 // The document's CSP does not apply here. Keep one narrow path to the network,
 // never forwarding a client Request, headers, credentials or a supplied URL.
-const download = ((get) => (file, signal) => {
+const download = ((get) => async (file, controller) => {
   if (!assets.includes(file)) throw new Error("Not a build asset");
-  return get(file.url, {
+  const response = await get(file.url, {
     mode: "same-origin",
     credentials: "omit",
     redirect: "error",
     referrerPolicy: "no-referrer",
     cache: "no-store",
-    signal,
+    signal: controller.signal,
   });
+  // Fetch resolves at headers. Never discard or forward a streaming error body.
+  if (response.status !== 200) {
+    const cancelled = response.body?.cancel();
+    controller.abort();
+    await cancelled;
+    throw new Error("Unavailable build asset");
+  }
+  return response;
 })(self.fetch.bind(self));
 
 function denied() {
@@ -52,19 +60,20 @@ async function prepare(deadline) {
   if (!(remaining > 0 && remaining <= 3000)) return false;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), remaining);
+  const downloads = assets.map(async (file) => {
+    const response = await verified(file, await download(file, controller));
+    if (!response) throw new Error("Incomplete build");
+    return { file, response };
+  });
   try {
-    const files = await Promise.all(
-      assets.map(async (file) => {
-        const response = await verified(file, await download(file, controller.signal));
-        if (!response) throw new Error("Incomplete build");
-        return { file, response };
-      }),
-    );
+    const files = await Promise.all(downloads);
     await Promise.all(files.map(({ file, response }) => cache.put(file.url, response)));
     return await complete();
   } finally {
     controller.abort();
     clearTimeout(timeout);
+    // One failure rejects Promise.all before its siblings have settled.
+    await Promise.allSettled(downloads);
   }
 }
 
@@ -91,11 +100,18 @@ async function serve(file) {
     // Storage may have been disabled or evicted since the previous visit.
   }
   try {
-    if (document || editor.includes(file)) return await download(file);
-    // The logo can hold up window.load, before bounded preparation even starts.
+    const controller = new AbortController();
+    if (document) return await download(file, controller);
+    // A stalled subresource can hold up page load before preparation starts.
     // Consume the body under the same deadline as the headers.
-    const response = await download(file, AbortSignal.timeout(1000));
-    return (await verified(file, response)) ?? Response.error();
+    const timeout = setTimeout(() => controller.abort(), editor.includes(file) ? 3000 : 1000);
+    try {
+      const response = await download(file, controller);
+      return (await verified(file, response)) ?? Response.error();
+    } finally {
+      controller.abort();
+      clearTimeout(timeout);
+    }
   } catch {
     if (!document) return Response.error();
     return new Response(
