@@ -1,0 +1,31 @@
+# Keep personal originals, exports and camera sidecars out of version control.
+Passport Originals/
+Passport Exports/
+*.[hH][eE][iI][cCfF]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[wW][eE][bB][pP]
+*.[aA][vV][iI][fF]
+*.[dD][nN][gG]
+*.[mM][oO][vV]
+*.[aA][aA][eE]
+*.[xX][mM][pP]
+*.[pP][dD][fF]
+
+# Local environment
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+
+# Dependencies, builds and browser test artifacts
+node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+*.tsbuildinfo
