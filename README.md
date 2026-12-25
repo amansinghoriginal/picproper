@@ -8,7 +8,7 @@ PicProper is a free, open-source browser app **in development**. The first relea
 
 ## How it works
 
-1. Choose a photo on your device.
+1. Choose one or more photos from your device for the same age group.
 2. Mark both eyes, the top of the head and the chin, then review the crop.
 3. Preview and save a 4 × 6 inch PNG sheet with two matching 2 × 2 inch photos and cutting guides.
 
@@ -20,11 +20,15 @@ PicProper is independent of the U.S. Department of State. Check the [official ph
 
 ## Run locally
 
-Choose Adult, Child or Baby for photo tips, then open one JPEG, still PNG or [supported HEIC/HEIF](docs/architecture.md#phone-originals-and-color). Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons for a closer look.
+Choose Adult, Child or Baby for photo tips, then open JPEG, still PNG or [supported HEIC/HEIF](docs/architecture.md#phone-originals-and-color) photos. One photo opens directly. For several, open any thumbnail to begin. Choose up to six photos, or twelve at 920 CSS pixels or wider. Narrowing the window keeps the whole batch.
 
-Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks; removing the photo starts over. A failed replacement leaves the current photo and marks intact.
+Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons for a closer look.
+
+Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks. A failed replacement leaves the current photo and marks intact.
 
 Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. Check the measurements and photo tips as needed. **Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review.
+
+In a batch, using or skipping a photo advances to the next undecided one. Return to **All photos** to add, remove or revisit photos. Open a skipped photo to reconsider it, or a selected one to preview its sheet. Changing age guidance clears all print selections. Each sheet currently prints one selected photo twice.
 
 Check the sheet preview and select **Save PNG**. Look in your browser’s downloads for `picproper-4x6.png`. Order a standard 4 × 6 inch print without cropping or scaling. Before cutting, measure the black line below the photos: it should be exactly one inch. Open **Printing tips** for details.
 

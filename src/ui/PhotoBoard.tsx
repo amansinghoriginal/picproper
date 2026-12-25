@@ -98,6 +98,7 @@ export function PhotoBoard({
   const image = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     image.current?.replaceChildren(preview);
+    return () => preview.remove();
   }, [preview]);
 
   const [draft, setDraft] = useState<Draft>();

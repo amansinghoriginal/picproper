@@ -18,6 +18,9 @@ test("selection waits for local startup and the stricter editing policy", async 
   const choose = page.getByRole("button", { name: "Choose a photo" });
   await expect(choose).toBeDisabled();
   await expect(page.locator("input[type=file]")).toBeDisabled();
+  await page.locator("input[type=file]").setInputFiles([png(), png(6)]);
+  await expect(page.locator("input[type=file]")).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "Your photos" })).toHaveCount(0);
   // Same-origin connections are blocked from the start, and even local images
   // must be blocked before selection.
   const blocked = (probe: "connection" | "image" | "worker" | "blob") =>
@@ -98,13 +101,14 @@ test("failed or cancelled replacement preserves the photo, then reset releases i
   await expect(choose).toBeFocused();
   await choose.press("Enter");
   const dialog = await chooser;
-  expect(dialog.isMultiple()).toBe(false);
+  expect(dialog.isMultiple()).toBe(true);
   const file = png(6, 2560, 1600);
   await dialog.setFiles({ ...file, mimeType: "application/octet-stream", name: "chart" });
   await expect(page.getByRole("img", { name: "Selected photo" })).toBeVisible();
   const canvas = await page.waitForSelector("canvas");
   expect(await canvas.evaluate((node) => [node.width, node.height])).toEqual([800, 1280]);
   const input = page.locator("input[type=file]");
+  await expect(input).toHaveJSProperty("multiple", false);
   await expect(input).toHaveValue("");
   await input.setInputFiles([]);
   await expect(page.getByRole("alert")).toHaveCount(0);

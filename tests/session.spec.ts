@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { build } from "vite";
 import type { PhotoSession } from "../src/session/PhotoSession";
 import { jpegChart, malformedCharts, png } from "./charts";
+import { gridChart } from "./gridChart";
 
 declare global {
   interface Window {
@@ -217,6 +218,161 @@ test("approval binds the checked pixels to the current photo, framing and guidan
   });
 });
 
+test("approvals follow import order, not review order, and cannot cross photos", async ({
+  page,
+}) => {
+  const results = await page.evaluate(
+    async (bytes) => {
+      const session = new window.sessionModule.PhotoSession();
+      const source = new Blob([new Uint8Array(bytes)]);
+      await session.add([source, source, source], 6);
+      const [first, second, third] = session.snapshot().items;
+      if (!first || first.loading || !second || second.loading || !third || third.loading) {
+        throw new Error("Missing photos");
+      }
+      async function review(id: number) {
+        session.open(id);
+        session.place("leftEye", { x: 200, y: 200 });
+        session.place("rightEye", { x: 300, y: 200 });
+        session.place("crown", { x: 250, y: 100 });
+        session.place("chin", { x: 250, y: 350 });
+        session.confirmMarks();
+        const photo = session.snapshot().photo;
+        if (!photo) throw new Error("Missing crop");
+        await session.withOriginal(photo, () => {});
+        return photo;
+      }
+      const c = await review(third.id);
+      const approvedC = session.approve(c, "override");
+      const tileC = session.snapshot().photo?.review?.pixels?.canvas;
+      const b = await review(second.id);
+      const approvedB = session.approve(b, "override");
+      const a = await review(first.id);
+      const wrong = session.approve(c, "override");
+      const approvedA = session.approve(a, "override");
+      if (!approvedA || !approvedB || !approvedC || !tileC) throw new Error("Missing approval");
+      const queue = () => session.approvals().map((approval) => approval.id);
+      const original = queue();
+      session.open(second.id);
+      session.skip();
+      const skipped = queue();
+      session.open(second.id);
+      const revived = session.isApproved(approvedB);
+      session.adjust({ horizontal: 3 });
+      session.open(first.id);
+      session.undo();
+      const edited = queue();
+      const untouched = session.isApproved(approvedC) && session.approvals()[0] === approvedC;
+      session.open();
+      session.edit("Child");
+      const changed = queue();
+      const framing = session.snapshot().items[1];
+      const released = tileC.width;
+      session.remove(third.id);
+      const stale = await session.withOriginal(c, () => true);
+      session.reset();
+      return {
+        wrong,
+        original,
+        skipped,
+        revived,
+        edited,
+        untouched,
+        changed,
+        released,
+        stale,
+        framing: framing && !framing.loading && framing.review?.framing.horizontal,
+        previews: [first.preview.width, second.preview.width, third.preview.width],
+      };
+    },
+    [...png(1, 500, 500).buffer],
+  );
+  expect(results).toEqual({
+    wrong: undefined,
+    original: [1, 2, 3],
+    skipped: [1, 3],
+    revived: false,
+    edited: [3],
+    untouched: true,
+    changed: [],
+    framing: 3,
+    released: 0,
+    stale: undefined,
+    previews: [0, 0, 0],
+  });
+});
+
+test("reopening a pending review shares only the unchanged in-flight crop", async ({ page }) => {
+  const results = await page.evaluate(
+    async (bytes) => {
+      const source = new Blob([new Uint8Array(bytes)]);
+      const decode = window.createImageBitmap;
+      const outcomes = [];
+      for (const action of ["return", "leave", "edit", "remove"]) {
+        const session = new window.sessionModule.PhotoSession();
+        await session.select(source);
+        const initial = session.snapshot().photo;
+        if (!initial) throw new Error("Missing photo");
+        session.place("leftEye", { x: 600, y: 700 });
+        session.place("rightEye", { x: 1000, y: 700 });
+        session.place("crown", { x: 800, y: 320 });
+        session.place("chin", { x: 800, y: 1120 });
+        const images: ImageBitmap[] = [];
+        let release = () => {};
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let started = () => {};
+        const paused = new Promise<void>((resolve) => {
+          started = resolve;
+        });
+        window.createImageBitmap = new Proxy(decode, {
+          async apply(target, receiver, args) {
+            const image = await Reflect.apply(target, receiver, args);
+            images.push(image);
+            if (images.length === 1) {
+              started();
+              await gate;
+            }
+            return image;
+          },
+        });
+        session.confirmMarks();
+        await paused;
+        for (let i = 0; i < 3; i++) {
+          session.open();
+          session.open(initial.id);
+        }
+        if (action === "leave") session.open();
+        if (action === "edit") session.adjust({ horizontal: 3 });
+        if (action === "remove") session.remove(initial.id);
+        release();
+        // Drain the serial queue with a stale revision, without another decode.
+        await session.withOriginal(initial, () => {});
+        if (action === "leave") {
+          session.open(initial.id);
+          await session.withOriginal(initial, () => {});
+        }
+        window.createImageBitmap = decode;
+        const { photo } = session.snapshot();
+        const canvas = photo?.review?.pixels?.canvas;
+        outcomes.push([action, images.length, canvas?.width, photo?.review?.framing.horizontal]);
+        session.reset();
+        if (initial.preview.width || canvas?.width || images.some((image) => image.width))
+          throw new Error("Retained pixels");
+      }
+      return outcomes;
+    },
+    [...png(1, 1600, 1600).buffer],
+  );
+  expect(results).toEqual([
+    ["return", 1, 600, 0],
+    ["leave", 2, 600, 0],
+    ["edit", 2, 600, 3],
+    ["remove", 1, undefined, undefined],
+  ]);
+});
+
 test("late renders and transparent originals cannot supply pixels or approval", async ({
   page,
 }) => {
@@ -369,6 +525,98 @@ test("full-size PNG orientation does not rely on native EXIF support", async ({ 
     [...png(6).buffer],
   );
   expect(result).toEqual({ preview: [64, 96], full: [64, 96, 0, 0, 255, 255] });
+});
+
+test("discarded HEIF imports and original reads stop after the pending decode stage", async ({
+  page,
+}) => {
+  const outcomes = await page.evaluate(
+    async ({ grid, next }) => {
+      const heif = new Blob([new Uint8Array(grid)]);
+      const png = new Blob([new Uint8Array(next)]);
+      const Canvas = window.OffscreenCanvas;
+      const decode = window.createImageBitmap;
+      const results = [];
+      for (const original of [false, true]) {
+        for (const pauseAt of ["probe", "full"]) {
+          const session = new window.sessionModule.PhotoSession();
+          const stages: string[] = [];
+          const images: ImageBitmap[] = [];
+          let release = () => {};
+          const gate = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          let started = () => {};
+          const paused = new Promise<void>((resolve) => {
+            started = resolve;
+          });
+          let armed = false;
+          window.OffscreenCanvas = new Proxy(Canvas, {
+            construct(target, args) {
+              if (args[0] === 1024 && args[1] === 1536) stages.push("conversion");
+              return Reflect.construct(target, args);
+            },
+          });
+          // Emulate a color-correct HEIF decoder even where the native codec is absent.
+          window.createImageBitmap = new Proxy(decode, {
+            async apply(target, receiver, args) {
+              const blob = args[0];
+              if (!(blob instanceof Blob) || blob.type !== "image/heic")
+                return Reflect.apply(target, receiver, args);
+              const full = blob.size === heif.size;
+              const surface = full ? new Canvas(1024, 1536) : new Canvas(128, 192);
+              const context = surface.getContext("2d");
+              if (!context) throw new Error("No synthetic decoder");
+              for (const [i, color] of ["#2d65cf", "#d75d1f", "#e8bc3c", "#59cb38"].entries()) {
+                context.fillStyle = color;
+                context.fillRect((i % 2) * 64, i < 2 ? 0 : 96, 64, 96);
+              }
+              const image = surface.transferToImageBitmap();
+              images.push(image);
+              const stage = full ? "full" : "probe";
+              stages.push(stage);
+              if (armed && stage === pauseAt) {
+                started();
+                await gate;
+              }
+              return image;
+            },
+          });
+          if (original) await session.select(heif);
+          const photo = session.snapshot().photo;
+          if (original && !photo) throw new Error("Missing HEIF");
+          stages.length = 0;
+          armed = true;
+          const pending = photo
+            ? session.withOriginal(photo, () => stages.push("used"))
+            : session.add([heif, png], 6);
+          await paused;
+          if (original) session.reset();
+          else session.remove(session.snapshot().items[0]?.id ?? -1);
+          const replacement = original && session.select(png);
+          release();
+          await Promise.all([pending, replacement]);
+          const { items, notices, error } = session.snapshot();
+          const [kept] = items;
+          if (
+            items.length !== 1 ||
+            !kept ||
+            kept.loading ||
+            kept.width !== 96 ||
+            error ||
+            notices.length
+          )
+            throw new Error("Lost next photo or revived cancelled work");
+          if (images.some((image) => image.width)) throw new Error("Leaked decoder bitmap");
+          results.push(stages);
+          session.reset();
+        }
+      }
+      return results;
+    },
+    { grid: [...gridChart], next: [...png().buffer] },
+  );
+  expect(outcomes).toEqual([["probe"], ["probe", "full"], ["probe"], ["probe", "full"]]);
 });
 
 test("an interrupted decode cannot replace a newer photo or revive a reset session", async ({

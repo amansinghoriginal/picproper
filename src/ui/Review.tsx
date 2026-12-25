@@ -38,7 +38,9 @@ function CropView({
   const holder = useRef<HTMLDivElement>(null);
   const canvas = review.pixels?.canvas;
   useLayoutEffect(() => {
-    if (canvas) holder.current?.replaceChildren(canvas);
+    if (!canvas) return;
+    holder.current?.replaceChildren(canvas);
+    return () => canvas.remove();
   }, [canvas]);
   useLayoutEffect(() => {
     const node = viewport.current;
@@ -87,6 +89,7 @@ export function Review({
   pending,
   onEditPoints,
   onSave,
+  onSkip,
 }: {
   photo: Photo;
   review: ReviewState;
@@ -94,6 +97,7 @@ export function Review({
   pending: boolean;
   onEditPoints: () => void;
   onSave: () => void;
+  onSkip: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [inspect, setInspect] = useState(false);
@@ -199,6 +203,9 @@ export function Review({
         )}
         <button type="button" className="secondary" onClick={onEditPoints}>
           Edit points
+        </button>
+        <button type="button" className="secondary" disabled={pending} onClick={onSkip}>
+          Skip photo
         </button>
         {adjust ? (
           <Measurements review={review} />
