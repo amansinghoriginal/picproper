@@ -102,14 +102,14 @@ export function PhotoBoard({
 
   const [draft, setDraft] = useState<Draft>();
   const pointers = useRef(new Map<number, Point>()).current;
-  const start = useRef<Point | null>(null);
+  const gesture = useRef<{ start: Point; drag?: Mark } | null>(null);
   const pinch = useRef<{ anchor: Point; scale: number } | null>(null);
 
   useLayoutEffect(() => {
     // The second finger can land in the margin outside the captured board.
     function cancelPlacement(event: globalThis.PointerEvent) {
       if (event.pointerType === "touch" && !event.isPrimary) {
-        start.current = null;
+        gesture.current = null;
         setDraft(undefined);
       }
     }
@@ -129,7 +129,7 @@ export function PhotoBoard({
     if (type === "pointerdown") {
       if (event.button !== 0) return;
       currentTarget.setPointerCapture(pointerId);
-      start.current = pointers.size === 0 && event.isPrimary ? at : null;
+      gesture.current = pointers.size === 0 && event.isPrimary ? { start: at } : null;
     } else if (!pointers.has(pointerId)) return;
     pointers.set(pointerId, at);
 
@@ -149,15 +149,17 @@ export function PhotoBoard({
       pinch.current = null;
       setDraft(undefined);
       if (type !== "pointerup") {
-        start.current = null;
+        gesture.current = null;
         return;
       }
     }
-    if (!start.current) return;
+    const active = gesture.current;
+    if (!active) return;
     const scale = (rect.width * view.zoom) / width;
-    let name = selected;
-    if (distance(at, start.current) > 4) {
-      const down = source(relative(start.current));
+    // Returning to the starting point for a fine correction is still a drag.
+    if (!active.drag && distance(at, active.start) > 4) {
+      active.drag = selected;
+      const down = source(relative(active.start));
       let nearest = 22;
       for (const candidate of order) {
         const mark = marks[candidate];
@@ -165,13 +167,14 @@ export function PhotoBoard({
         const gap = distance(mark, down) * scale;
         if (gap < nearest) {
           nearest = gap;
-          name = candidate;
+          active.drag = candidate;
         }
       }
     }
+    const name = active.drag ?? selected;
     const point = source(relative(at));
     if (type === "pointerup") {
-      start.current = null;
+      gesture.current = null;
       onPlace(name, point);
     } else setDraft({ name, point, at, scale });
   }

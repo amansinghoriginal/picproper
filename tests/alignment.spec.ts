@@ -198,6 +198,32 @@ test("dragging an existing point shows the source under the pointer and commits 
   expect((await pinPositions(page))[0]?.[1]).toBeCloseTo(0.4, 2);
 });
 
+test("a fine correction stays on the dragged eye when released near its start", async ({
+  page,
+}) => {
+  await open(page);
+  const box = await bounds(board(page));
+  const x = Math.round(box.x + box.width * 0.3);
+  const y = Math.round(box.y + box.height * 0.4);
+  await page.mouse.click(x, y);
+  await page.mouse.click(box.x + box.width * 0.7, y);
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.2);
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.7);
+  await confirm(page).click();
+  await expect(status(page)).toContainText("Chin selected, placed");
+  const before = await pinPositions(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 20, y);
+  await page.mouse.move(x + 2, y);
+  await page.mouse.up();
+  await expect(status(page)).toContainText("Left eye selected, placed");
+  await expect(confirm(page)).toBeEnabled();
+  const after = await pinPositions(page);
+  expect(after.slice(1)).toEqual(before.slice(1));
+  expect(after[0]?.[0]).toBeCloseTo((before[0]?.[0] ?? -1) + 2 / box.width, 3);
+});
+
 test("two fingers zoom without placing on either release, and cancellation discards a drag", async ({
   page,
   browserName,
@@ -239,7 +265,8 @@ test("two fingers zoom without placing on either release, and cancellation disca
   expect((await pinPositions(page))[0]?.[0]).toBeCloseTo(0.375, 2);
   await touch("touchStart", finger(6, 0.375));
   await touch("touchMove", finger(6, 0.3));
+  await touch("touchMove", finger(6, 0.37));
   await touch("touchEnd");
   await expect(status(page)).toContainText("1 of 4 placed");
-  expect((await pinPositions(page))[0]?.[0]).toBeCloseTo(0.3, 2);
+  expect((await pinPositions(page))[0]?.[0]).toBeCloseTo(0.37, 2);
 });
