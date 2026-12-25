@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { photoAccept } from "../core/photo";
 import { PhotoSession } from "../session/PhotoSession";
 import { enterPrivateMode } from "../startup";
@@ -38,7 +39,8 @@ export function Welcome() {
   const gallery = items.length > 0 && !photo;
   const batch = items.length > 1;
   const welcome = !demo && !items.length;
-  const [ready, setReady] = useState(false);
+  const [offlineAtStartup, setOfflineAtStartup] = useState<boolean>();
+  const ready = offlineAtStartup !== undefined;
   const [view, setView] = useState<"align" | "review" | "sheet">("align");
   const review = view === "align" ? undefined : photo?.review;
   const approval = view === "sheet" ? review?.approval : undefined;
@@ -97,15 +99,16 @@ export function Welcome() {
   useEffect(() => {
     async function finishStartup() {
       await logo.current?.decode().catch(() => {});
-      if (import.meta.env.PROD) await enterPrivateMode();
-      setReady(true);
+      setOfflineAtStartup(import.meta.env.PROD ? await enterPrivateMode() : false);
     }
     if (document.readyState === "complete") void finishStartup();
     else window.addEventListener("load", finishStartup);
-    window.addEventListener("pagehide", reset);
+    // A history entry can freeze immediately. Release canvases and URLs before that.
+    const leave = () => flushSync(reset);
+    window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("load", finishStartup);
-      window.removeEventListener("pagehide", reset);
+      window.removeEventListener("pagehide", leave);
       reset();
     };
   }, [reset]);
@@ -319,7 +322,7 @@ export function Welcome() {
           </div>
         )}
       </main>
-      <Footer welcome={welcome} />
+      <Footer welcome={welcome} offlineAtStartup={offlineAtStartup} />
     </>
   );
 }

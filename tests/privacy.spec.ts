@@ -1,6 +1,8 @@
 import { setTimeout } from "node:timers/promises";
-import { expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { marker, png } from "./charts";
+import { observePrivacy } from "./observePrivacy";
+import { serveBuild } from "./offlineServer";
 import { openPrivate, root, subpath, watchDownloadUrls } from "./privacy";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
@@ -75,6 +77,77 @@ test("rejects a lookalike startup file before it can load", async ({ context }) 
     new Image().src = "./assets/mark-not-the-build.svg";
   });
   await expect(openPrivate(context, root)).rejects.toThrow("unexpected request");
+});
+
+test("a controlling worker can still report installing before it activates", async ({
+  context,
+}) => {
+  await context.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    const workers = navigator.serviceWorker;
+    workers.addEventListener("controllerchange", () => {
+      const worker = workers.controller;
+      if (!worker) return;
+      let queued = false;
+      Object.defineProperty(worker, "state", {
+        configurable: true,
+        get() {
+          if (!queued) {
+            queued = true;
+            queueMicrotask(() => {
+              Reflect.deleteProperty(worker, "state");
+              worker.dispatchEvent(new Event("statechange"));
+            });
+          }
+          return "installing";
+        },
+      });
+    });
+  });
+  const { page, check } = await openPrivate(context, subpath, true);
+  await select(page);
+  await check();
+});
+
+test("cold registration does not spend the cache preparation budget", async ({ context }) => {
+  await context.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    const workers = navigator.serviceWorker;
+    const register = workers.register.bind(workers);
+    workers.register = async (...args) => {
+      // Registration can settle after three seconds with a healthy controller.
+      const [registration] = await Promise.all([
+        register(...args),
+        new Promise((resolve) => window.setTimeout(resolve, 3100)),
+      ]);
+      return registration;
+    };
+  });
+  const { page, check } = await openPrivate(context, subpath, true);
+  await select(page);
+  await check();
+});
+
+test("a verified cache alone cannot stand in for a successful startup acknowledgement", async ({
+  context,
+}) => {
+  const host = await serveBuild("/picproper/");
+  try {
+    host.control.worker = `
+      self.addEventListener("message", ({ data, ports }) => {
+        if (data.action !== "prepare") return;
+        const send = ports[0].postMessage.bind(ports[0]);
+        ports[0].postMessage = () => send(false);
+      });
+      ${host.control.worker}`;
+    await expect(openPrivate(context, host.url, true)).rejects.toThrow(
+      /^Privacy check failed: offline preparation$/,
+    );
+    const [page] = context.pages();
+    expect(await page?.evaluate(() => navigator.onLine)).toBe(true);
+  } finally {
+    await host.stop();
+  }
 });
 
 test("rejects a request even when the browser blocks it", async ({ context }) => {
@@ -165,6 +238,7 @@ test("unresponsive startup gates selection, then falls back without retrying off
 });
 
 test("manual save survives a host that disallows Blob workers", async ({ page, context }) => {
+  await page.addInitScript(observePrivacy, "");
   await page.route(root, async (route) => {
     const response = await route.fetch();
     await route.fulfill({
@@ -180,9 +254,16 @@ test("manual save survives a host that disallows Blob workers", async ({ page, c
   await page.goto(root);
   await expect(page).toHaveTitle("Worker blocked");
   await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
-  expect(page.workers()).toHaveLength(0);
+  // Registration can raise the first violation before Firefox reports the
+  // blocked Blob worker's close event. It must never become ready or do work.
+  await expect.poll(() => page.workers().length).toBe(0);
   await context.setOffline(true);
   await saveManually(page);
+  expect(await page.evaluate(() => window.workerAudit)).toMatchObject({
+    ready: false,
+    revoked: true,
+    replies: 0,
+  });
 });
 
 test("a worker error during export settles on local compression", async ({ context }) => {
@@ -348,20 +429,76 @@ test("rejects private state and logs without reporting the marker", async ({ con
   expect(report).not.toContain(marker);
 });
 
+async function observedHost(context: BrowserContext, base: string) {
+  const host = await serveBuild(base);
+  // Firefox and WebKit do not expose every worker request to Playwright. Watch
+  // both the original fetch captured by the worker and its blocked runtime APIs.
+  const observe = `(${observePrivacy})("");`;
+  host.control.worker = `${observe}\n${host.control.worker}\n${observe}`;
+  await context.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    const signals = new BroadcastChannel("worker-privacy");
+    signals.onmessage = ({ data }) => {
+      if (window.workerAudit?.ready) console.error(data);
+    };
+  });
+  return host;
+}
+
+test("the active service worker rejects and reports even blocked runtime attempts", async ({
+  context,
+}) => {
+  const host = await observedHost(context, "/picproper/");
+  try {
+    host.control.worker += `
+      self.addEventListener("message", (event) => {
+        if (event.data !== "probe") return;
+        let denied = 0;
+        for (const api of ["fetch", "importScripts"]) {
+          try { self[api]("./privacy-control"); }
+          catch (error) { if (error.message === "No runtime connections") denied++; }
+        }
+        event.ports[0].postMessage(denied);
+      });
+    `;
+    const { page, check } = await openPrivate(context, host.url);
+    await select(page);
+    const requests = host.control.requests;
+    const blocked = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = ({ data }) => resolve(data);
+          navigator.serviceWorker.controller?.postMessage("probe", [channel.port2]);
+        }),
+    );
+    expect(blocked).toBe(2);
+    await expect(check()).rejects.toThrow("connection attempt");
+    expect(host.control.requests).toBe(requests);
+  } finally {
+    await host.stop();
+  }
+});
+
 test("connected and disconnected production sessions stay private through exit", async ({
   browser,
 }) => {
   test.setTimeout(120_000);
   // Isolate each mount and network mode but overlap the four real-time idle windows.
   const cases = await Promise.all(
-    [root, subpath].flatMap((url) =>
-      [false, true].map(async (offline) => ({ url, offline, context: await browser.newContext() })),
+    ["/", "/picproper/"].flatMap((base) =>
+      [false, true].map(async (offline) => {
+        const context = await browser.newContext();
+        const host = await observedHost(context, base);
+        return { host, offline, context };
+      }),
     ),
   );
   try {
     const sessions = await Promise.all(
-      cases.map(async ({ url, offline, context }) => {
-        const session = await openPrivate(context, url, offline);
+      cases.map(async ({ host, offline, context }) => {
+        const session = await openPrivate(context, host.url, offline);
+        const requests = host.control.requests;
         const { page, check } = session;
         const urls = await watchDownloadUrls(page);
         const age = offline ? "Baby" : "Child";
@@ -406,11 +543,22 @@ test("connected and disconnected production sessions stay private through exit",
         expect(await download.failure()).toBeNull();
         expect(await urls.evaluate((active) => active.size)).toBe(1);
         await check();
-        return { ...session, sheet, tile, urls, offline };
+        return { ...session, sheet, tile, urls, offline, host, requests };
       }),
     );
     await setTimeout(61_000);
-    for (const { page, check, simulatePagehide, close, sheet, tile, urls, offline } of sessions) {
+    for (const {
+      page,
+      check,
+      simulatePagehide,
+      close,
+      sheet,
+      tile,
+      urls,
+      offline,
+      host,
+      requests,
+    } of sessions) {
       expect(await page.evaluate(() => window.workerAudit)).toMatchObject({
         ready: true,
         replies: 2,
@@ -434,8 +582,9 @@ test("connected and disconnected production sessions stay private through exit",
       await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
       await select(page);
       await close();
+      expect(host.control.requests).toBe(requests);
     }
   } finally {
-    await Promise.all(cases.map(({ context }) => context.close()));
+    await Promise.all(cases.flatMap(({ context, host }) => [context.close(), host.stop()]));
   }
 });

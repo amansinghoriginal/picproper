@@ -21,8 +21,8 @@ test("selection waits for local startup and the stricter editing policy", async 
   await page.locator("input[type=file]").setInputFiles([png(), png(6)]);
   await expect(page.locator("input[type=file]")).toHaveValue("");
   await expect(page.getByRole("heading", { name: "Your photos" })).toHaveCount(0);
-  // Same-origin connections are blocked from the start, and even local images
-  // must be blocked before selection.
+  // Only the offline worker path is allowed during startup. Before selection,
+  // all new workers and even local images must be blocked.
   const blocked = (probe: "connection" | "image" | "worker" | "blob") =>
     page.evaluate(
       (kind) =>
@@ -51,6 +51,7 @@ test("selection waits for local startup and the stricter editing policy", async 
   expect(await blocked("worker")).toBe("worker-src");
   release();
   await expect(choose).toBeEnabled();
+  expect(await blocked("worker")).toBe("worker-src");
   expect(await blocked("image")).toBe("img-src");
   expect(await blocked("blob")).toBe("worker-src");
 });
