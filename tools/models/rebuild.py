@@ -94,6 +94,19 @@ def verify_node(cache, env):
         print(f"Selected SDK {tool} {actual}", flush=True)
 
 
+def check_loader(env):
+    # Keep PicProper's ESM scope out of the nested upstream checkout. Exercise
+    # the actual CommonJS postprocessor before spending time on the native link.
+    (WORK / "package.json").write_text('{"private":true,"type":"commonjs"}\n')
+    script = SOURCE / "onnxruntime/wasm/wasm_post_build.js"
+    probe = WORK / "probe-threaded.mjs"
+    probe.write_text('new Worker(new URL("probe-threaded.mjs", import.meta.url), {});')
+    subprocess.run([NODE_BIN / "node", script, probe], cwd=WORK, env=env, check=True)
+    if probe.read_text() != "new Worker(new URL(import.meta.url), {});":
+        raise ValueError("Unexpected ORT worker URL rewrite")
+    probe.unlink()
+
+
 def compile_runtime():
     BUILD.parent.mkdir()
     # Reproduce __FILE__ strings without creating or mounting the upstream agent paths.
@@ -117,6 +130,7 @@ def compile_runtime():
         f"CMAKE_EXE_LINKER_FLAGS=-Wl,-Map={WORK}/link.map,--why-extract={WORK}/extracted.tsv",
     ], cwd=BUILD.parent, env=env, check=True)
     verify_node((RELEASE / "CMakeCache.txt").read_text(), env)
+    check_loader(env)
     subprocess.run([*args, "--build"], cwd=BUILD.parent, env=env, check=True)
     return env
 

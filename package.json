@@ -14,6 +14,7 @@
     "build": "vite build",
     "models:prepare": "python3 -B tools/models/prepare.py",
     "models:verify": "node tools/models/verify.mjs",
+    "models:review": "python3 -B tools/models/bundle.py && python3 -B tools/models/notices.py",
     "test:core": "node --test \"tests/*.unit.ts\"",
     "test": "npm run test:core && playwright test"
   },

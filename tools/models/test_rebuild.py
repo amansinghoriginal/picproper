@@ -41,6 +41,7 @@ class RuntimeEvidence(unittest.TestCase):
                 patch.object(rebuild.Path, "read_text", return_value=selected),
                 patch.object(rebuild.shutil, "which", side_effect=which),
                 patch.object(rebuild.subprocess, "check_output", side_effect=versions),
+                patch.object(rebuild, "check_loader") as probe,
                 patch.object(rebuild.subprocess, "run") as run,
             ):
                 if allowed:
@@ -48,4 +49,5 @@ class RuntimeEvidence(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         rebuild.compile_runtime()
+                self.assertEqual(probe.called, allowed)
                 self.assertEqual(any("--build" in call.args[0] for call in run.call_args_list), allowed)
