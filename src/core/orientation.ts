@@ -23,11 +23,12 @@ export function readOrientation(tiff: DataView) {
   return 1;
 }
 
-export function orientBitmap(image: ImageBitmap, orientation: number) {
-  if (orientation === 1) return image;
+export function orientBitmap(image: ImageBitmap, orientation: number, convertToSrgb = false) {
+  if (orientation === 1 && !convertToSrgb) return image;
   const { width: w, height: h } = image;
-  // EXIF 2–8: exact pixel permutations, never fractional resampling.
+  // EXIF 1–8: exact pixel permutations, never fractional resampling.
   const transforms: [number, number, number, number, number, number][] = [
+    [1, 0, 0, 1, 0, 0],
     [-1, 0, 0, 1, w, 0],
     [-1, 0, 0, -1, w, h],
     [1, 0, 0, -1, 0, h],
@@ -37,9 +38,9 @@ export function orientBitmap(image: ImageBitmap, orientation: number) {
     [0, -1, 1, 0, 0, w],
   ];
   try {
-    const transform = transforms[orientation - 2];
+    const transform = transforms[orientation - 1];
     const surface = new OffscreenCanvas(orientation < 5 ? w : h, orientation < 5 ? h : w);
-    const context = surface.getContext("2d");
+    const context = surface.getContext("2d", { colorSpace: "srgb" });
     if (!context || !transform) throw new Error("Cannot orient photo");
     context.setTransform(...transform);
     context.drawImage(image, 0, 0);
