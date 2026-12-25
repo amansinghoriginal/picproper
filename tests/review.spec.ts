@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { enlargeText, tabTo } from "./accessibility";
 import { png } from "./charts";
 import { alignSquareChart, stallDecode } from "./printTest";
@@ -59,6 +59,131 @@ async function adjustSquare(page: Page) {
   await expect(tile(page)).toBeVisible();
   await button(page, "Adjust framing").tap();
 }
+
+async function transformed(page: Page) {
+  await align(page);
+  await button(page, "Confirm four points").click();
+  await button(page, "Adjust framing").click();
+  for (const [name, initial] of [
+    ["Zoom", "100"],
+    ["Rotate", "0"],
+  ] as const) {
+    const slider = page.getByRole("slider", { name });
+    await slider.press("PageUp");
+    await expect(slider).not.toHaveValue(initial);
+  }
+  await expect(tile(page)).toBeVisible();
+}
+
+async function bounds(frame: Locator) {
+  await frame.scrollIntoViewIfNeeded();
+  const box = await frame.boundingBox();
+  if (!box) throw new Error("No crop");
+  return box;
+}
+
+test("drag past an edge and back, checking only the release against a nudged PNG", async ({
+  page,
+}) => {
+  const save = async () => {
+    await decision(page).click();
+    await page.getByRole("radio", { name: "Individual" }).check();
+    const download = page.waitForEvent("download");
+    await button(page, "Save PNG").click();
+    return readPrintPng(await readFile(await (await download).path()), 600, 600);
+  };
+  await transformed(page);
+  await button(page, "Move right").click();
+  await button(page, "Move down").click();
+  const expected = await save();
+  await button(page, "Back to review").click();
+  await button(page, "Adjust framing").click();
+  await page.locator(".crop-frame").click();
+  await button(page, "Hide guides").click();
+  await expect(page.getByText(/Crop selected/)).toBeVisible();
+  const box = await bounds(page.locator(".crop-frame"));
+  const x = Math.round(box.x + box.width * 0.8);
+  const y = Math.round(box.y + box.height / 2);
+  const gate = await stallDecode(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + Math.round(box.width * 0.35), y + Math.round(box.height * 0.05), {
+    steps: 10,
+  });
+  await expect(page.getByRole("slider", { name: "Horizontal" })).toHaveValue("213");
+  await expect(page.getByRole("slider", { name: "Vertical" })).toHaveValue("33");
+  expect(await editing(page, [0, 300])).toEqual([gap]);
+  await page.mouse.move(x, y, { steps: 8 });
+  await expect(page.getByRole("slider", { name: "Horizontal" })).toHaveValue("3");
+  await expect(page.getByRole("slider", { name: "Vertical" })).toHaveValue("3");
+  await editing(page);
+  expect(await gate.evaluate((probe) => probe.width())).toBeUndefined();
+  await page.mouse.up();
+  await expect.poll(() => gate.evaluate((probe) => probe.width())).toBe(1600);
+  await gate.evaluate((probe) => probe.release());
+  await expect(decision(page)).toBeEnabled();
+  await expect(page.getByText(/Crop selected/)).toHaveCount(0);
+  expect((await save()).equals(expected)).toBe(true);
+});
+
+test("phone dragging handles cancellation, a second finger, pen release outside and reset", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Touch and pen input use Chromium's browser protocol");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await transformed(page);
+  const box = await bounds(page.locator(".crop-frame"));
+  const cdp = await page.context().newCDPSession(page);
+  const finger = (ratio: number, id = 1) => ({
+    id,
+    x: box.x + box.width * ratio,
+    y: box.y + box.height / 2,
+  });
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    ...touchPoints: ReturnType<typeof finger>[]
+  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const horizontal = page.getByRole("slider", { name: "Horizontal" });
+  await touch("touchStart", finger(0.4));
+  await touch("touchMove", finger(0.7));
+  await expect(horizontal).toHaveValue("180");
+  await touch("touchCancel");
+  expect(await editing(page, [0, 300])).toEqual([gap]);
+  await touch("touchStart", finger(0.7));
+  await touch("touchMove", finger(0.4));
+  await touch("touchStart", finger(0.4), finger(0.8, 2));
+  await touch("touchMove", finger(0.2), finger(0.9, 2));
+  await touch("touchEnd");
+  await expect(horizontal).toHaveValue("0");
+  await expect(tile(page)).toBeVisible();
+  const pen = (type: "mousePressed" | "mouseMoved" | "mouseReleased", ratio: number) =>
+    cdp.send("Input.dispatchMouseEvent", {
+      type,
+      pointerType: "pen",
+      button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1,
+      x: finger(ratio).x,
+      y: finger(ratio).y,
+    });
+  await pen("mousePressed", 0.75);
+  await pen("mouseMoved", 1.05);
+  await pen("mouseReleased", 1.05);
+  await expect(horizontal).toHaveValue("180");
+  await button(page, "Reset framing").tap();
+  await expect(horizontal).toHaveValue("0");
+  await expect(tile(page)).toBeVisible();
+  await button(page, "Inspect at 100%").tap();
+  const view = page.getByRole("region", { name: /100% inspection/ });
+  const region = await bounds(view);
+  const center = { id: 1, x: region.x + region.width / 2, y: region.y + region.height / 2 };
+  const top = await view.evaluate((node) => node.scrollTop);
+  await touch("touchStart", center);
+  await touch("touchMove", { ...center, y: center.y - 75 });
+  await touch("touchEnd");
+  await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBeGreaterThan(top);
+  await expect(page.getByRole("slider", { name: "Vertical" })).toHaveValue("0");
+});
 
 for (const [width, height] of [
   [390, 844],

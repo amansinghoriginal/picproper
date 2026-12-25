@@ -17,7 +17,7 @@ PicProper helps people turn photos they already have into inexpensive, print-rea
 - Keep the photo prominent, with one instruction and one primary action. Use a warm white background (`#fafaf7`), dark text (`#18223c`) and blue actions (`#304fe8`). No automatic ranking or separate automation interface.
 - At 760 CSS pixels or less, stack the photo above thumb-friendly controls. Use two gallery columns and reveal details on tap. On wider screens put controls beside the photo. Increase the batch limit at 920 CSS pixels. Keep the privacy shield at bottom left and the repository link at bottom right.
 - Support tap-to-place, drag with a magnifier, pinch and zoom buttons. Offer pan arrows when zoomed on the photo or inspecting a crop larger than the viewport. Inspection never changes the crop or invalidates approval.
-- In **Adjust framing**, allow pan, zoom and rotation with live measurements. Show the centerline, crown, chin, headroom and eye band here only, with a toggle. Pair green or amber with an in-range or out-of-range label. Never print overlays.
+- In **Adjust framing**, let people drag the photo in the fitted square or use buttons and sliders to move, zoom or rotate it with live measurements. At 100%, swiping only scrolls the view. Show the centerline, crown, chin, headroom and eye band here only, with a toggle. Pair green or amber with an in-range or out-of-range label. Never print overlays.
 - Target [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/). Allow keyboard placement and nudging of every point. Provide non-drag alternatives, named controls, visible focus and spoken status changes. Aim for 44 x 44 CSS pixel touch targets. Never rely on color alone.
 
 See [photo rules](photo-rules.md) for how warnings and overrides work.

@@ -27,6 +27,17 @@
   position: relative;
 }
 
+.crop-frame[data-draggable] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.crop-frame[data-draggable]:active {
+  cursor: grabbing;
+}
+
 .crop-frame canvas {
   width: 100%;
   display: block;

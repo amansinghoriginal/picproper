@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { type Age, printTile, reviewPrompts, usPassportPrint } from "../profiles/usPassportPrint";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
 import { type Review as ReviewState, reviewWarnings } from "../session/Review";
-import { Adjust, Guides, Measurements } from "./Framing";
+import { Adjust, Guides, Measurements, useFramingDrag } from "./Framing";
 import { watchWorkspace } from "./focus";
 import { Pan } from "./Pan";
 import "./review.css";
@@ -49,12 +49,15 @@ function CropView({
   review,
   guides,
   inspect,
+  drag,
 }: {
   photo: Photo;
   review: ReviewState;
   guides: boolean;
   inspect: boolean;
+  drag?: PhotoSession;
 }) {
+  const frame = useFramingDrag(drag);
   const viewport = useRef<HTMLElement>(null);
   const [pan, setPan] = useState<{ x: number; y: number }>();
   const holder = useRef<HTMLDivElement>(null);
@@ -92,7 +95,12 @@ function CropView({
         aria-label={inspect ? "100% inspection, scroll to see the edges" : "Crop preview"}
         tabIndex={inspect ? 0 : undefined}
       >
-        <div className="crop-frame" style={inspect ? { width: printTile.width } : undefined}>
+        <div
+          ref={frame}
+          className="crop-frame"
+          data-draggable={drag ? "" : undefined}
+          style={inspect ? { width: printTile.width } : undefined}
+        >
           {canvas ? (
             <div
               ref={holder}
@@ -166,7 +174,13 @@ export function Review({
         <p id="review-reminder">{reviewPrompts[age]}</p>
       </div>
       <div className="workspace review-workspace" ref={watchWorkspace}>
-        <CropView photo={photo} review={review} inspect={inspect} guides={adjust && guides} />
+        <CropView
+          photo={photo}
+          review={review}
+          inspect={inspect}
+          guides={adjust && guides}
+          drag={adjust && !inspect ? session : undefined}
+        />
         <div className="review-tools">
           <button
             type="button"
@@ -193,10 +207,15 @@ export function Review({
             {guides ? "Hide guides" : "Show guides"}
           </button>
         )}
-        {adjust && guides && (
+        {adjust && (!inspect || guides) && (
           <p className="guide-key">
-            Dashed: center and {usPassportPrint.preferences.minHeadroom * 100}% top margin. Solid:
-            crown, eyes and chin. Stripes show gaps.
+            {!inspect && "Drag the photo or use the controls. "}
+            {guides && (
+              <>
+                Dashed: center and {usPassportPrint.preferences.minHeadroom * 100}% top margin.
+                Solid: crown, eyes and chin. Stripes show gaps.
+              </>
+            )}
           </p>
         )}
       </div>

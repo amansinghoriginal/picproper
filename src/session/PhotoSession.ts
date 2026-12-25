@@ -58,6 +58,8 @@ interface State {
   readonly notices: readonly string[];
 }
 
+type Update = Partial<State> & { previewOnly?: boolean };
+
 const empty: State = Object.freeze({
   age: "Adult",
   format: "PNG",
@@ -140,7 +142,7 @@ export class PhotoSession {
     }
   }
 
-  #update(changes: Partial<State>) {
+  #update({ previewOnly, ...changes }: Update) {
     const state = { ...this.#state, ...changes };
     if (changes.items) {
       this.#releaseObsolete(state.items);
@@ -151,18 +153,14 @@ export class PhotoSession {
       );
     }
     Object.freeze(state.notices);
-    const { photo } = state;
-    const review = photo?.review;
-    const changed = review !== this.#state.photo?.review;
+    const changed = state.photo?.review !== this.#state.photo?.review;
     this.#state = Object.freeze(state);
     // Guidance can invalidate a whole batch. Only render the open crop.
-    if (changed && photo && review?.crop.ok && !review.pixels && !review.error) {
-      void this.#render(photo, review);
-    }
+    if (changed && !previewOnly) this.finishAdjustment();
     for (const listener of this.#listeners) listener();
   }
 
-  #replace(photo: Photo, changes?: Pick<State, "photo">) {
+  #replace(photo: Photo, changes?: Pick<Update, "photo" | "previewOnly">) {
     const items = this.#state.items.map((item) => (item.id === photo.id ? photo : item));
     this.#update({ items, ...changes });
   }
@@ -259,7 +257,7 @@ export class PhotoSession {
     );
   }
 
-  adjust(changes?: Partial<Framing>) {
+  adjust(changes?: Partial<Framing>, mode: "preview" | "check" = "check") {
     const { photo, age } = this.#state;
     if (!photo?.review || photo.alignment.state !== "confirmed") return;
     const current = photo.review.framing;
@@ -269,11 +267,19 @@ export class PhotoSession {
       (Object.keys(automatic) as (keyof Framing)[]).every((key) => framing[key] === current[key])
     )
       return;
-    this.#review({ ...photo, revision: photo.revision + 1 }, age, framing);
+    this.#review({ ...photo, revision: photo.revision + 1 }, age, framing, mode === "preview");
   }
 
-  #review(photo: Photo, age: Age, framing: Framing) {
-    this.#replace({ ...photo, review: startReview(photo, age, framing) });
+  #review(photo: Photo, age: Age, framing: Framing, previewOnly = false) {
+    this.#replace({ ...photo, review: startReview(photo, age, framing) }, { previewOnly });
+  }
+
+  finishAdjustment() {
+    const { photo } = this.#state;
+    const review = photo?.review;
+    if (photo && review?.crop.ok && !review.pixels && !review.error) {
+      void this.#render(photo, review);
+    }
   }
 
   async #render(photo: Photo, review: Review) {
