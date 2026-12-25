@@ -9,7 +9,7 @@ function uint32(value: number) {
   return bytes;
 }
 
-function chunk(name: string, data: Buffer) {
+export function chunk(name: string, data: Buffer) {
   const body = Buffer.concat([Buffer.from(name), data]);
   return Buffer.concat([uint32(data.length), body, uint32(crc32(body))]);
 }

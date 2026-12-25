@@ -1,5 +1,6 @@
 import { type Frame, fitCrop, type Size } from "../src/core/geometry";
 
+export { encodePng, PngError } from "../src/core/exportPng";
 export { RenderError, renderSheet, renderTile } from "../src/core/render";
 export { PhotoSession } from "../src/session/PhotoSession";
 export { fitCrop };

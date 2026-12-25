@@ -42,6 +42,14 @@ For each correction, pass the current `fitCrop` result to `await session.withOri
 
 Use `putImageData` to display the clean 600 × 600 tile. Keep overlays separate. `renderSheet(tile)` copies the same pixels twice; `renderSheet(left, right)` places distinct tiles without resampling. Both tile and sheet are opaque 8-bit sRGB `ImageData`. The [pixel checks](../tests/render.spec.ts) verify the [layout](photo-rules.md#output), including the 300-pixel line starting at `(750, 1050)`. Recheck the revision before passing either raster to the encoder.
 
+## Verified PNGs
+
+Pass a tile or sheet to [`await encodePng(pixels)`](../src/core/exportPng.ts). It snapshots the opaque sRGB pixels, writes fresh RGB8 scanlines with browser-native deflate and never copies source chunks. This avoids depending on canvas encoders that may add profiles or density tags. Only the signature, one `IHDR`, one `IDAT` and an empty `IEND` are allowed.
+
+Before returning a `VerifiedPng` (an `image/png` Blob), the encoder rereads the final bytes, checks the structure, dimensions, checksums and compressed rows, then independently decodes that Blob with `createImageBitmap` and compares every RGBA byte to the snapshot. A `PngError` blocks saving; there is no unverified fallback. Recheck the revision and approval after awaiting the result and before saving. Preview and save the same Blob, not a re-encoding.
+
+The [browser tests](../tests/png.spec.ts) use a separate [Node PNG reader](../tests/readPrintPng.ts) to check colors, both copies and the one-inch line. They also substitute malformed files and incorrect decoder results before verification.
+
 ## Adding documents
 
 Start with one profile: `us/passport/print`. Age changes guidance, not U.S. print geometry. Keep measurements in their original units and support width and height independently.

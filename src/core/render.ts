@@ -19,7 +19,7 @@ function surface({ width, height }: Size) {
   return context;
 }
 
-function checked(pixels: ImageData, { width, height }: Size) {
+export function checkRaster(pixels: ImageData, { width, height }: Size) {
   const { data } = pixels;
   if (
     pixels.width !== width ||
@@ -108,12 +108,12 @@ export function renderTile(original: ImageBitmap, crop: CropResult) {
   context.imageSmoothingQuality = "high";
   // Leave the backing pixels transparent so neither alpha nor missed corners can hide.
   context.drawImage(original, 0, 0);
-  return checked(context.getImageData(0, 0, printTile.width, printTile.height), printTile);
+  return checkRaster(context.getImageData(0, 0, printTile.width, printTile.height), printTile);
 }
 
 export function renderSheet(left: ImageData, right = left) {
-  checked(left, printTile);
-  if (right !== left) checked(right, printTile);
+  checkRaster(left, printTile);
+  if (right !== left) checkRaster(right, printTile);
 
   const { width, height } = printSheet;
   const context = surface(printSheet);
@@ -137,5 +137,5 @@ export function renderSheet(left: ImageData, right = left) {
     }
   }
   context.fillRect((width - pixelsPerInch) / 2, height - top / 2, pixelsPerInch, 2);
-  return checked(context.getImageData(0, 0, width, height), printSheet);
+  return checkRaster(context.getImageData(0, 0, width, height), printSheet);
 }
