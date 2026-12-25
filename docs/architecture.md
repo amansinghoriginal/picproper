@@ -83,13 +83,21 @@ A future visa or Indian OCI application may have different rules by filing count
 3. Cache only an explicit list of versioned static assets. Enable offline use once cached. Activate a complete [release](testing.md#release-process) only between sessions. If an update fails, keep the previous working version. Never force a reload while editing. Release images, object URLs, canvases and worker state on reset.
 4. Save only on request, after [export checks](photo-rules.md). Explain that hosting logs, cloud file providers and tools observing the browser are outside the app's control.
 
-The production build starts with a restrictive Content Security Policy permitting same-origin scripts, styles and images, with connections, workers, forms and other resources blocked. It also asks browsers to disable speculative DNS lookups for links. The [privacy checks](testing.md#privacy-checks) enforce the exact startup file list. After page load and logo initialization, a second policy blocks further resource loads before enabling the file picker. It remains in effect through reset. This is a resource restriction, not a block on explicit navigation such as following the GitHub link. The development server is not the production privacy boundary.
+The [production build](../vite.config.ts) uses cumulative Content Security Policies in the document, without requiring custom hosting headers. The development server is not the privacy boundary.
+
+1. Allow same-origin scripts, styles and images to start the app. Block connections, network worker scripts, forms and other resources. Request no speculative DNS lookups for links. The [privacy checks](testing.md#privacy-checks) enforce the exact startup files at both mounts.
+2. After page load and logo decoding, [block further resource loads](../src/startup.ts) except for local `blob:` workers. Only then start the bundled [PNG compressor](../src/core/compress.ts). A Blob worker inherits the policies in effect at creation, including the ban on connections and even same-origin script imports. A worker loaded from a separate HTTP URL would need its **own** response policy.
+3. Wait for readiness or stop the worker on failure or after three seconds. Revoke the script URL and block new workers before enabling selection. The restrictions remain through reset. They do not block explicit navigation such as following the GitHub link.
+
+Only the checked raster goes to the compressor, not the original file or name. Each job returns compressed rows without retaining session state. The page keeps its own pixel snapshot and performs all [output checks](#verified-pngs). If the worker is unavailable, busy or fails, the same compression code runs on the page for a current sheet only. Leaving or replacing a sheet aborts its job, terminating a busy worker rather than retrying discarded pixels. Page exit also terminates an idle worker. Subsequent exports use the page without restarting the worker or relaxing policy.
 
 Use standalone models rather than the full MediaPipe SDK. The web SDK tested (1.4.0) attempted to send usage metrics even with local assets. Blocking telemetry is not a substitute for removing it. Verify the exact runtime and model files on every upgrade.
 
 ## Publishing
 
 The planned address is `picproper.amantalks.com`. GitHub Pages with a custom subdomain is preferred, subject to verifying network isolation. DNS and deployment are deferred. Keep paths relative so the app also works under `/picproper/`.
+
+Assume no configurable response headers on Pages. If the host blocks Blob workers, keep manual editing and in-page compression. If policy inheritance cannot be demonstrated, ship without workers (`worker-src 'none'` from startup) or use a static host that can enforce the required headers and repeat the checks there. Do not deploy if the page boundary fails. An HTTP service worker for offline reopening cannot rely on document policy: verify its own restrictions, cache and update traffic separately before allowing registration. Likewise, settle any future local model and runtime assets before disabling resource loads; do not fetch them on first use.
 
 Publish only the build output. Generate static Help and Privacy pages from the editor's guidance, readable without JavaScript or model downloads. Keep contributor docs in the repository. Link to `amantalks.com` from About without loading anything from it automatically.
 
