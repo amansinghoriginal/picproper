@@ -1,7 +1,7 @@
-import { readdirSync } from "node:fs";
 import { type BrowserContext, expect, type Page, type Request } from "@playwright/test";
 import { marker } from "./charts";
 import { observePrivacy } from "./observePrivacy";
+import { expectedCache, mark, script, staticFiles, style, version } from "./staticFiles";
 
 export const root = "http://127.0.0.1:4173/";
 export const subpath = "http://127.0.0.1:4174/picproper/";
@@ -24,24 +24,18 @@ export function watchDownloadUrls(page: Page) {
 }
 
 function startupFiles(url: string) {
-  const files = readdirSync("dist/assets");
-  function asset(pattern: RegExp) {
-    const matches = files.filter((file) => pattern.test(file));
-    if (matches.length !== 1) throw new Error(`Expected one production asset for ${pattern}`);
-    return `${url}assets/${matches[0]}`;
-  }
   return new Map([
     [url, "document"],
-    [asset(/^index-[\w-]+\.js$/), "script"],
-    [asset(/^index-[\w-]+\.css$/), "stylesheet"],
-    [asset(/^mark-[\w-]+\.svg$/), "image"],
+    [url + script, "script"],
+    [url + style, "stylesheet"],
+    [url + mark, "image"],
   ]);
 }
 
 async function inspect(page: Page, url: string) {
   // Return categories only, never storage contents, URLs, filenames or log messages.
   const leaks = await page.evaluate(
-    async ({ url, marker }) => {
+    async ({ url, marker, expectedCache, version }) => {
       const leaks: string[] = [];
       if (location.href !== url) leaks.push("URL");
       if (window.name || history.state !== null) leaks.push("navigation state");
@@ -51,11 +45,40 @@ async function inspect(page: Page, url: string) {
       }
       if (localStorage.length) leaks.push("local storage");
       if (sessionStorage.length) leaks.push("session storage");
-      if ((await caches.keys()).length) leaks.push("cache");
+      const worker = navigator.serviceWorker.controller;
+      if (worker?.state !== "activated" || worker.scriptURL !== `${url}sw.js`)
+        leaks.push("service worker");
+      const name = `picproper:${location.pathname}:${version}`;
+      const names = await caches.keys();
+      if (names.length !== 1 || names[0] !== name) leaks.push("cache");
+      else {
+        const cache = await window.inspectCache(name);
+        const keys = await cache.keys();
+        if (keys.length !== expectedCache.length) leaks.push("cache");
+        await Promise.all(
+          expectedCache.map(async ({ path, type, hash }) => {
+            const key = keys.find((key) => key.url === url + path);
+            const file = key && (await cache.match(key));
+            if (
+              !file ||
+              key.method !== "GET" ||
+              [...key.headers].length ||
+              file.headers.get("Content-Type") !== type ||
+              [...file.headers].length !== 1 ||
+              file.status !== 200
+            ) {
+              leaks.push("cache");
+              return;
+            }
+            const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+            if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== hash) leaks.push("cache");
+          }),
+        );
+      }
       if ((await indexedDB.databases()).length) leaks.push("database");
       return leaks;
     },
-    { url, marker },
+    { url, marker, expectedCache, version },
   );
   if ((await page.context().cookies()).length) leaks.push("cookie");
   return leaks;
@@ -80,18 +103,37 @@ export async function openPrivate(
     context.browser()?.browserType().name() === "webkit" &&
     request.resourceType() === "xhr" &&
     request.url().startsWith(`blob:${new URL(url).origin}/`);
+  function offlineStartup(request: Request) {
+    const type = request.resourceType();
+    if (request.url() === `${url}sw.js`) {
+      return (
+        (type === "script" && !!request.serviceWorker()) ||
+        (type === "xhr" && context.browser()?.browserType().name() === "webkit")
+      );
+    }
+    if (request.url() === `${url}manifest.webmanifest` && ["manifest", "other"].includes(type))
+      return true;
+    return (
+      type === "fetch" &&
+      request.serviceWorker()?.url() === `${url}sw.js` &&
+      request.url().startsWith(url) &&
+      staticFiles.has(request.url().slice(url.length))
+    );
+  }
   const allowed = (request: Request) =>
     starting &&
     request.method() === "GET" &&
     !request.redirectedFrom() &&
-    (files.get(request.url()) === request.resourceType() || workerBlob(request));
+    (files.get(request.url()) === request.resourceType() ||
+      workerBlob(request) ||
+      offlineStartup(request));
 
   context.on("request", (request) => {
     if (!allowed(request)) failures.add("unexpected request");
     else if (workerBlob(request)) {
       if (blobRequest) failures.add("extra Blob request");
       blobRequest = request.url();
-    } else missing.delete(request.url());
+    } else if (files.get(request.url()) === request.resourceType()) missing.delete(request.url());
   });
   context.on("requestfailed", () => failures.add("failed request"));
   context.on("response", (response) => {

@@ -1,4 +1,11 @@
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig } from "vite";
+
+function digest(data: Buffer | string) {
+  return createHash("sha256").update(data).digest("base64");
+}
 
 export default defineConfig({
   base: "./",
@@ -14,7 +21,7 @@ export default defineConfig({
             attrs: {
               "http-equiv": "Content-Security-Policy",
               content:
-                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src blob:; base-uri 'none'; form-action 'none'",
+                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'none'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'",
             },
           },
           {
@@ -23,6 +30,35 @@ export default defineConfig({
             attrs: { "http-equiv": "x-dns-prefetch-control", content: "off" },
           },
         ];
+      },
+      writeBundle({ dir }, bundle) {
+        if (!dir) throw new Error("Missing build directory");
+        function asset(pattern: RegExp) {
+          const matches = Object.keys(bundle).filter((name) => pattern.test(name));
+          if (matches.length !== 1 || !matches[0]) throw new Error(`Expected one ${pattern}`);
+          return matches[0];
+        }
+        // Pin final bytes, including Vite's rewritten HTML. Never cache the whole public folder.
+        const files = {
+          "index.html": "text/html; charset=utf-8",
+          [asset(/^assets\/index-[\w-]+\.js$/)]: "text/javascript",
+          [asset(/^assets\/index-[\w-]+\.css$/)]: "text/css",
+          [asset(/^assets\/mark-[\w-]+\.svg$/)]: "image/svg+xml",
+          "manifest.webmanifest": "application/manifest+json",
+          "picproper-192.png": "image/png",
+          "picproper-512.png": "image/png",
+        };
+        const assets = Object.entries(files).map(([path, type]) => ({
+          path,
+          type,
+          hash: digest(readFileSync(join(dir, path))),
+        }));
+        const version = digest(JSON.stringify(assets));
+        const worker = readFileSync("tools/offline-worker.js", "utf8");
+        writeFileSync(
+          join(dir, "sw.js"),
+          `const build = ${JSON.stringify({ version, assets })};\n${worker}`,
+        );
       },
     },
   ],

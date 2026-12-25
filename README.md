@@ -14,7 +14,11 @@ PicProper is a free, open-source browser app **in development**. The first relea
 
 ## Privacy
 
-PicProper processes photos in your browser without uploading them. Once the built app finishes loading, you can disconnect and complete the whole workflow, including the download. Reopening the app offline isn’t supported yet. Starting over clears your photo and edits, not files you’ve downloaded. Please use synthetic examples rather than personal photos in issues and pull requests.
+PicProper processes photos in your browser without uploading them. Once the built app finishes loading, you can disconnect and complete the whole workflow, including the download. Starting over or leaving the page clears your photos and edits, not files you’ve downloaded. Please use synthetic examples rather than personal photos in issues and pull requests.
+
+To work offline later, open the **Privacy** shield and check for **Ready to reopen offline**. Revisit the same address in the same browser for a fresh session. Only app files are cached. Installation is optional: use your browser’s **Install** or **Add to Home Screen** if offered. Check readiness again in the installed app, which may have separate storage.
+
+If offline reopening is unavailable, keep the current tab open until you’ve saved your files. Reopen online with site storage enabled to try again. Clearing site data, private browsing or storage pressure can remove offline access.
 
 PicProper is independent of the U.S. Department of State. Check the [official photo requirements](https://travel.state.gov/en/passports/apply/help/photos.html) before applying.
 
@@ -44,7 +48,7 @@ Choose **Individual** to save just the photo shown or **Save all** for one clean
 
 Import limits are 32 MiB, 25 megapixels and 8,192 pixels per side. Your phone may supply a compatible JPEG instead of the original. If the browser can’t open the file or verify its colors, use your device’s photo editor to export a high-quality JPEG copy in sRGB, without filters or retouching. Keep the original. No upload or online converter is needed.
 
-For the production privacy restrictions, use the built app (`npm run build` then `npx vite preview`); the development server uses a live connection for updates.
+For offline reopening and the production privacy restrictions, use the built app (`npm run build` then `npx vite preview`) on loopback or HTTPS. The development server uses a live connection for updates and doesn’t register the offline worker.
 
 Use Node.js 24.24.0 with its bundled npm 11.21.3. With nvm, run `nvm install` in the checkout. Then run:
 

@@ -6,7 +6,7 @@ React and React DOM render the interface and update the selected guidance in mem
 
 The single script needs no module-preload polyfill. Rolldown still emits a small [CommonJS loader](https://github.com/rolldown/rolldown/blob/v1.5.1/crates/rolldown/src/runtime/runtime-base.js) (`__commonJSMin`) for the packages above. Vite's generated notices omit virtual modules, so the build also copies [Rolldown's MIT notice](../public/ROLLDOWN-NOTICE.txt) from `public/`. Check it against `node_modules/rolldown/LICENSE` when updating the bundler.
 
-The logo, icons and synthetic portraits are original project SVGs. Text uses system fonts. The app loads its script, stylesheet and mark locally; following the GitHub link is a user-initiated navigation. There are no remote assets, model files or telemetry services.
+The logo, icons and synthetic portraits are original project artwork. The [install manifest](../public/manifest.webmanifest) uses 192 and 512 pixel PNGs rendered from [the project mark](../src/ui/mark.svg) on square browser canvases. Text uses system fonts. All [startup and offline assets](architecture.md#offline-reopening) are local; following the GitHub link is a user-initiated navigation. There are no remote assets, model files or telemetry services.
 
 The [local landmark preparation experiment](models.md) has a separate asset and rights inventory. It is not part of `npm ci`, the app build or the manual workflow.
 

@@ -1,6 +1,7 @@
 declare global {
   interface Window {
     workerAudit: { ready: boolean; replies: number; stopped: boolean; revoked: boolean };
+    inspectCache: (name: string) => Promise<Cache>;
   }
 }
 
@@ -9,8 +10,7 @@ declare global {
 // the worker event can miss attempts during initialization.
 export function observePrivacy(workerSetup: string) {
   if (location.protocol === "about:") return;
-  function observe() {
-    const report = console.error.bind(console);
+  function observe(report = console.error.bind(console)) {
     self.addEventListener("securitypolicyviolation", () => report("Blocked by CSP"));
     // Report synchronously: navigation or termination can drop later CSP events.
     function watch(owner: object, key: string, category = "Connection attempt") {
@@ -34,13 +34,22 @@ export function observePrivacy(workerSetup: string) {
     for (const key of ["fetch", "WebSocket", "EventSource", "WebTransport", "importScripts"]) {
       watch(self, key);
     }
-    watch(XMLHttpRequest.prototype, "open");
+    if (typeof XMLHttpRequest !== "undefined") watch(XMLHttpRequest.prototype, "open");
     watch(navigator, "sendBeacon");
     if (typeof Storage !== "undefined") watch(Storage.prototype, "setItem", "Storage operation");
     watch(IDBFactory.prototype, "open", "Storage operation");
     watch(CacheStorage.prototype, "open", "Storage operation");
+    for (const key of ["add", "addAll", "put"]) watch(Cache.prototype, key, "Storage operation");
     watch(StorageManager.prototype, "getDirectory", "Storage operation");
+    if (typeof ServiceWorkerRegistration !== "undefined")
+      watch(ServiceWorkerRegistration.prototype, "update");
   }
+  if (typeof window === "undefined") {
+    const signals = new BroadcastChannel("worker-privacy");
+    observe((category) => signals.postMessage(category));
+    return;
+  }
+  window.inspectCache = caches.open.bind(caches);
   observe();
 
   const state = { ready: false, replies: 0, stopped: false, revoked: false };

@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { photoAccept } from "../core/photo";
 import { PhotoSession } from "../session/PhotoSession";
 import { enterPrivateMode } from "../startup";
@@ -102,10 +103,12 @@ export function Welcome() {
     }
     if (document.readyState === "complete") void finishStartup();
     else window.addEventListener("load", finishStartup);
-    window.addEventListener("pagehide", reset);
+    // A history entry can freeze immediately. Release canvases and URLs before that.
+    const leave = () => flushSync(reset);
+    window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("load", finishStartup);
-      window.removeEventListener("pagehide", reset);
+      window.removeEventListener("pagehide", leave);
       reset();
     };
   }, [reset]);
@@ -319,7 +322,7 @@ export function Welcome() {
           </div>
         )}
       </main>
-      <Footer welcome={welcome} />
+      <Footer welcome={welcome} ready={ready} />
     </>
   );
 }

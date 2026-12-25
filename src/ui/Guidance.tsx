@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { offlineReady } from "../offline";
 import { type Age, ages, photoTips } from "../profiles/usPassportPrint";
 
 export function Guidance({
@@ -22,6 +23,7 @@ export function Guidance({
               <label key={option}>
                 <input
                   type="radio"
+                  autoComplete="off"
                   name="age"
                   value={option}
                   checked={age === option}
@@ -78,10 +80,27 @@ export function PhotoTips() {
   );
 }
 
-export function Footer({ welcome }: { welcome: boolean }) {
+export function Footer({ welcome, ready }: { welcome: boolean; ready: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [offline, setOffline] = useState<boolean>();
+  useEffect(() => {
+    if (!open || !ready) return;
+    let current = true;
+    void offlineReady("check").then((result) => {
+      if (current) setOffline(result);
+    });
+    return () => {
+      current = false;
+    };
+  }, [open, ready]);
+  useEffect(() => {
+    const close = () => dialog.current?.close();
+    window.addEventListener("pagehide", close);
+    return () => window.removeEventListener("pagehide", close);
+  }, []);
   return (
     <>
       <footer>
@@ -92,6 +111,8 @@ export function Footer({ welcome }: { welcome: boolean }) {
           aria-label={welcome ? "Privacy: No uploads or accounts needed." : "Privacy"}
           onClick={() => {
             if (!dialog.current) return;
+            setOffline(undefined);
+            setOpen(true);
             dialog.current.showModal();
             dialog.current.scrollTop = 0;
             heading.current?.focus({ preventScroll: true });
@@ -117,7 +138,10 @@ export function Footer({ welcome }: { welcome: boolean }) {
       <dialog
         ref={dialog}
         aria-labelledby="privacy-heading"
-        onClose={() => trigger.current?.focus()}
+        onClose={() => {
+          setOpen(false);
+          trigger.current?.focus();
+        }}
       >
         <h2 ref={heading} id="privacy-heading" tabIndex={-1}>
           Privacy
@@ -127,8 +151,19 @@ export function Footer({ welcome }: { welcome: boolean }) {
           your edits. Start over or close the tab to clear the session.
         </p>
         <p>
-          The host can log the initial page request. Once loaded, you can finish and save offline.
-          Keep this tab open. Reopening offline isn’t supported yet.
+          The host can log requests for app files. Once loaded, you can finish and save offline.
+          Only app files are cached, never photos.
+        </p>
+        <p aria-live="polite">
+          {offline === undefined
+            ? "Checking offline access…"
+            : offline
+              ? "Ready to reopen offline in this browser. If storage is cleared, reopen online to restore the app."
+              : "Offline reopening unavailable. Keep this tab open. After saving, reopen online with site storage enabled to try again."}
+        </p>
+        <p>
+          Installation is optional. If offered, choose Install or Add to Home Screen in your
+          browser.
         </p>
         <p>
           Downloads stay on your device. Your browser or file provider may sync files. Avoid remote

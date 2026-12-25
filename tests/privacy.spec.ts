@@ -1,6 +1,8 @@
 import { setTimeout } from "node:timers/promises";
-import { expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { marker, png } from "./charts";
+import { observePrivacy } from "./observePrivacy";
+import { serveBuild } from "./offlineServer";
 import { openPrivate, root, subpath, watchDownloadUrls } from "./privacy";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
@@ -348,20 +350,76 @@ test("rejects private state and logs without reporting the marker", async ({ con
   expect(report).not.toContain(marker);
 });
 
+async function observedHost(context: BrowserContext, base: string) {
+  const host = await serveBuild(base);
+  // Firefox and WebKit do not expose every worker request to Playwright. Watch
+  // both the original fetch captured by the worker and its blocked runtime APIs.
+  const observe = `(${observePrivacy})("");`;
+  host.control.worker = `${observe}\n${host.control.worker}\n${observe}`;
+  await context.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    const signals = new BroadcastChannel("worker-privacy");
+    signals.onmessage = ({ data }) => {
+      if (window.workerAudit?.ready) console.error(data);
+    };
+  });
+  return host;
+}
+
+test("the active service worker rejects and reports even blocked runtime attempts", async ({
+  context,
+}) => {
+  const host = await observedHost(context, "/picproper/");
+  try {
+    host.control.worker += `
+      self.addEventListener("message", (event) => {
+        if (event.data !== "probe") return;
+        let denied = 0;
+        for (const api of ["fetch", "importScripts"]) {
+          try { self[api]("./privacy-control"); }
+          catch (error) { if (error.message === "No runtime connections") denied++; }
+        }
+        event.ports[0].postMessage(denied);
+      });
+    `;
+    const { page, check } = await openPrivate(context, host.url);
+    await select(page);
+    const requests = host.control.requests;
+    const blocked = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = ({ data }) => resolve(data);
+          navigator.serviceWorker.controller?.postMessage("probe", [channel.port2]);
+        }),
+    );
+    expect(blocked).toBe(2);
+    await expect(check()).rejects.toThrow("connection attempt");
+    expect(host.control.requests).toBe(requests);
+  } finally {
+    await host.stop();
+  }
+});
+
 test("connected and disconnected production sessions stay private through exit", async ({
   browser,
 }) => {
   test.setTimeout(120_000);
   // Isolate each mount and network mode but overlap the four real-time idle windows.
   const cases = await Promise.all(
-    [root, subpath].flatMap((url) =>
-      [false, true].map(async (offline) => ({ url, offline, context: await browser.newContext() })),
+    ["/", "/picproper/"].flatMap((base) =>
+      [false, true].map(async (offline) => {
+        const context = await browser.newContext();
+        const host = await observedHost(context, base);
+        return { host, offline, context };
+      }),
     ),
   );
   try {
     const sessions = await Promise.all(
-      cases.map(async ({ url, offline, context }) => {
-        const session = await openPrivate(context, url, offline);
+      cases.map(async ({ host, offline, context }) => {
+        const session = await openPrivate(context, host.url, offline);
+        const requests = host.control.requests;
         const { page, check } = session;
         const urls = await watchDownloadUrls(page);
         const age = offline ? "Baby" : "Child";
@@ -406,11 +464,22 @@ test("connected and disconnected production sessions stay private through exit",
         expect(await download.failure()).toBeNull();
         expect(await urls.evaluate((active) => active.size)).toBe(1);
         await check();
-        return { ...session, sheet, tile, urls, offline };
+        return { ...session, sheet, tile, urls, offline, host, requests };
       }),
     );
     await setTimeout(61_000);
-    for (const { page, check, simulatePagehide, close, sheet, tile, urls, offline } of sessions) {
+    for (const {
+      page,
+      check,
+      simulatePagehide,
+      close,
+      sheet,
+      tile,
+      urls,
+      offline,
+      host,
+      requests,
+    } of sessions) {
       expect(await page.evaluate(() => window.workerAudit)).toMatchObject({
         ready: true,
         replies: 2,
@@ -434,8 +503,9 @@ test("connected and disconnected production sessions stay private through exit",
       await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
       await select(page);
       await close();
+      expect(host.control.requests).toBe(requests);
     }
   } finally {
-    await Promise.all(cases.map(({ context }) => context.close()));
+    await Promise.all(cases.flatMap(({ context, host }) => [context.close(), host.stop()]));
   }
 });
