@@ -247,7 +247,10 @@ test("tap-only zoom, pan, correction, inspection and sheet navigation keep the b
   await expect(summary).toContainText("Sheet 1 of 2");
 });
 
-test("enlarged dialogs allow keyboard reading and return to their triggers", async ({ page }) => {
+test("enlarged dialogs allow keyboard reading and return to their triggers", async ({
+  page,
+  browserName,
+}) => {
   await page.goto(root);
   await expect(button(page, "Choose a photo")).toBeEnabled();
   await enlargeText(page);
@@ -262,16 +265,39 @@ test("enlarged dialogs allow keyboard reading and return to their triggers", asy
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name });
     await focusRing(dialog.getByRole("heading", { name }));
+    const close = button(page, "Close");
+    const contents = dialog.getByRole("region", { name });
+    await tab(page);
+    await focusRing(close);
+    await tab(page);
+    await focusRing(contents);
     const summary = dialog.locator("summary").first();
     await tabTo(page, summary);
     await page.keyboard.press("Enter");
     await checkLayout(page);
+    expect(await contents.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     await scan(page);
-    if (name === "Help") {
-      await tabTo(page, button(page, "Close"));
-      await page.keyboard.press("Enter");
-    } else await page.keyboard.press("Escape");
+    if (browserName === "chromium") await page.emulateMedia({ forcedColors: "active" });
+    await tab(page, true);
+    await focusRing(contents);
+    await page.keyboard.press("End");
+    await expect
+      .poll(() =>
+        contents.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight),
+      )
+      .toBeLessThanOrEqual(1);
+    await tab(page, true);
+    await focusRing(close);
+    await expect(close.locator("svg")).toBeVisible();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    expect(await contents.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
     await focusRing(trigger);
+    await page.keyboard.press("Enter");
+    await focusRing(dialog.getByRole("heading", { name }));
+    await page.keyboard.press("Escape");
+    await focusRing(trigger);
+    if (browserName === "chromium") await page.emulateMedia({ forcedColors: "none" });
   }
 });

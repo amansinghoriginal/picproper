@@ -1,9 +1,10 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-export async function tab(page: Page) {
+export async function tab(page: Page, reverse = false) {
   // Safari on macOS uses Option-Tab to include buttons in the focus order.
   const option = process.platform === "darwin" && test.info().project.use.browserName === "webkit";
-  await page.keyboard.press(option ? "Alt+Tab" : "Tab");
+  const key = option ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(reverse ? `Shift+${key}` : key);
 }
 
 export async function tabTo(page: Page, control: Locator) {

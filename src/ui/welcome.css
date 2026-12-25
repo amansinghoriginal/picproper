@@ -305,13 +305,22 @@ summary {
 }
 
 dialog {
-  width: min(33rem, 92vw);
+  width: 33rem;
+  max-width: 92vw;
   max-height: 90svh;
-  padding: min(1.5rem, 7vw);
+  padding: 12px;
+  overflow: hidden;
   border: none;
-  border-radius: 1.25rem;
+  border-radius: 20px;
   color: inherit;
   box-shadow: 0 0.5rem 2rem #18223c30;
+}
+
+dialog[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
 }
 
 dialog::backdrop {
@@ -319,17 +328,50 @@ dialog::backdrop {
 }
 
 dialog h2 {
-  margin: 0 0 0.75rem;
+  align-self: center;
+  margin: 0 0 0 12px;
+  font-size: 1.25rem;
   letter-spacing: -0.035em;
 }
 
-dialog button {
-  margin-top: 1rem;
+.guide-close {
+  position: relative;
+  align-self: center;
+  padding: 0;
+  border-radius: 50%;
   background: var(--tint);
 }
 
-dialog :is(button, summary) {
-  scroll-margin-block: 0.5rem;
+/* Keep all four corners of the 44px square clickable outside the round face. */
+.guide-close::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.guide-close:hover {
+  color: white;
+  background: var(--blue);
+}
+
+.guide-close .icon {
+  display: block;
+  margin: auto;
+  width: 24px;
+  height: 24px;
+}
+
+dialog > section {
+  grid-column: 1 / -1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+  border-top: 1px solid var(--line);
+  padding: 1rem 12px 12px;
+}
+
+dialog summary {
+  padding-block: 12px;
 }
 
 .file-note {
@@ -405,6 +447,7 @@ footer a {
 input:focus-visible + span,
 button:focus-visible,
 summary:focus-visible,
+dialog > section:focus-visible,
 [tabindex="-1"]:focus-visible,
 a:focus-visible {
   outline: 3px solid #18223c;
