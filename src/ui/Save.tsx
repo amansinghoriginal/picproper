@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PhotoSession } from "../session/PhotoSession";
 import { maxCopies, type PrintQueue, printQueue } from "../session/PrintQueue";
 import type { Approval } from "../session/Review";
+import { keepFocusVisible, watchWorkspace } from "./focus";
 import { Thumbnail } from "./Gallery";
 import { PrintingTips } from "./Help";
 import { usePrintFile } from "./usePrintFile";
@@ -86,9 +87,13 @@ export function Save({
   const file = usePrintFile(queue, individual, index, snapshot.format);
 
   useLayoutEffect(() => {
-    heading.current?.focus();
     window.scrollTo(0, 0);
+    heading.current?.focus();
   }, []);
+
+  useLayoutEffect(() => {
+    if (file.error || file.busy || file.requested) keepFocusVisible();
+  }, [file.error, file.busy, file.requested]);
 
   if (!photo) return null;
   const kind = individual ? "photo" : "sheet";
@@ -105,7 +110,7 @@ export function Save({
   return (
     <>
       <div className="prompt">
-        <h1 ref={heading} tabIndex={-1}>
+        <h1 ref={heading} tabIndex={-1} aria-describedby="preview-summary">
           {queue.photos.length > 1
             ? "Save your photos"
             : individual
@@ -118,7 +123,7 @@ export function Save({
             : "Two 2 × 2 inch photos per 4 × 6 print."}
         </p>
       </div>
-      <div className="workspace prints">
+      <div className="workspace prints" ref={watchWorkspace}>
         <div
           className={`sheet-mat${individual ? " single" : ""}`}
           onPointerDown={(event) => {
@@ -211,9 +216,20 @@ export function Save({
             ))}
           </div>
         </fieldset>
-        {file.error && <p role="alert">{file.error}</p>}
+        {file.error && (
+          <p id="save-error" role="alert">
+            {file.error}
+          </p>
+        )}
         {file.retry ? (
-          <button type="button" className="choose" onClick={file.retry}>
+          <button
+            type="button"
+            className="choose"
+            onClick={() => {
+              file.retry?.();
+              heading.current?.focus();
+            }}
+          >
             Try again
           </button>
         ) : (
@@ -235,7 +251,9 @@ export function Save({
             type="button"
             className="secondary"
             onClick={file.saveAll}
-            disabled={!file.ready || file.busy}
+            disabled={!file.ready}
+            aria-disabled={file.busy || undefined}
+            aria-describedby={file.error ? "save-error" : undefined}
           >
             Save all {count} photos
           </button>

@@ -52,8 +52,9 @@ export function Welcome() {
 
   useLayoutEffect(() => {
     if (!wasWelcome.current && welcome) {
-      choose.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
+      choose.current?.focus();
+      choose.current?.scrollIntoView({ block: "nearest" });
     }
     wasWelcome.current = welcome;
   }, [welcome]);
@@ -130,7 +131,7 @@ export function Welcome() {
           >
             {batch ? "All photos" : "Add or manage photos"}
             {batch && !approval && (
-              <span aria-live="polite">
+              <span>
                 {" "}
                 · {items.indexOf(photo) + 1} of {items.length}
               </span>
@@ -147,6 +148,12 @@ export function Welcome() {
           </span>
         )}
       </header>
+      <div className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {photo &&
+          batch &&
+          !approval &&
+          `Photo ${items.indexOf(photo) + 1} of ${items.length}. ${session.approvals().length} selected. ${items.filter((item) => !item.loading && item.skipped).length} skipped.`}
+      </div>
       {demo && (
         <div className="demo">
           <strong>Demo · {age} drawings</strong>
@@ -249,6 +256,7 @@ export function Welcome() {
                       className={photo ? "secondary replace" : "choose"}
                       disabled={!ready}
                       ref={choose}
+                      aria-describedby={error ? "file-error" : undefined}
                       onClick={() => picker.current?.click()}
                     >
                       <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
@@ -269,7 +277,11 @@ export function Welcome() {
                               : "Photo ready"
                           : `Choose up to ${limit} photos for the same age group.`}
                     </p>
-                    {error && <p role="alert">{error}</p>}
+                    {error && (
+                      <p id="file-error" role="alert">
+                        {error}
+                      </p>
+                    )}
                   </>
                 )}
                 {!gallery && notices.length > 0 && notices !== seenNotices && (

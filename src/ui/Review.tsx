@@ -3,6 +3,8 @@ import { type Age, printTile, reviewPrompts, usPassportPrint } from "../profiles
 import type { Photo, PhotoSession } from "../session/PhotoSession";
 import { type Review as ReviewState, reviewWarnings } from "../session/Review";
 import { Adjust, Guides, Measurements } from "./Framing";
+import { watchWorkspace } from "./focus";
+import { Pan } from "./Pan";
 import "./review.css";
 
 function problem({ crop, error }: ReviewState) {
@@ -27,6 +29,7 @@ function CropView({
   inspect: boolean;
 }) {
   const viewport = useRef<HTMLElement>(null);
+  const [pan, setPan] = useState<{ x: number; y: number }>();
   const holder = useRef<HTMLDivElement>(null);
   const canvas = review.pixels?.canvas;
   useLayoutEffect(() => {
@@ -37,8 +40,22 @@ function CropView({
   useLayoutEffect(() => {
     const node = viewport.current;
     if (!node || !inspect || !canvas) return;
+    const update = () => {
+      const width = node.scrollWidth - node.clientWidth;
+      const height = node.scrollHeight - node.clientHeight;
+      setPan(
+        width && height ? { x: node.scrollLeft / width, y: node.scrollTop / height } : undefined,
+      );
+    };
     node.scrollLeft = (node.scrollWidth - node.clientWidth) / 2;
     node.scrollTop = (node.scrollHeight - node.clientHeight) / 2;
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    node.addEventListener("scroll", update);
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("scroll", update);
+    };
   }, [inspect, canvas]);
   const issue = problem(review);
   return (
@@ -70,6 +87,15 @@ function CropView({
           </div>
         )}
       </section>
+      {inspect && canvas && pan && (
+        <Pan
+          {...pan}
+          onPan={(dx, dy) => {
+            const node = viewport.current;
+            if (node) node.scrollBy((node.clientWidth * dx) / 2, (node.clientHeight * dy) / 2);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -102,19 +128,19 @@ export function Review({
   const warning = warnings.length > 0;
 
   useLayoutEffect(() => {
-    heading.current?.focus();
     window.scrollTo(0, 0);
+    heading.current?.focus();
   }, []);
 
   return (
     <>
       <div className="prompt">
-        <h1 ref={heading} tabIndex={-1}>
+        <h1 ref={heading} tabIndex={-1} aria-describedby="review-reminder">
           Review your crop
         </h1>
-        <p>{reviewPrompts[age]}</p>
+        <p id="review-reminder">{reviewPrompts[age]}</p>
       </div>
-      <div className="workspace review-workspace">
+      <div className="workspace review-workspace" ref={watchWorkspace}>
         <CropView review={review} inspect={inspect} guides={adjust && guides} />
         <div className="review-tools">
           <button
@@ -154,6 +180,9 @@ export function Review({
       <div className="placement decision">
         {adjust && <Adjust framing={review.framing} session={session} />}
         <div role="status" aria-atomic="true">
+          {pixels && !warning && !approval && (
+            <span className="visually-hidden">Crop ready for review.</span>
+          )}
           {pixels && warning && (
             <div className="warnings" id="risks">
               <strong>Warning: this photo may be rejected.</strong>
@@ -200,7 +229,14 @@ export function Review({
           </button>
         )}
         {review.error && (
-          <button type="button" className="choose" onClick={() => session.adjust({})}>
+          <button
+            type="button"
+            className="choose"
+            onClick={() => {
+              session.adjust({});
+              heading.current?.focus();
+            }}
+          >
             Try again
           </button>
         )}

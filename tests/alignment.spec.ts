@@ -1,5 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { tabTo } from "./accessibility";
 import { png } from "./charts";
 
 test.use({ hasTouch: true });
@@ -26,16 +27,6 @@ async function bounds(target: Locator) {
 async function tap(page: Page, x: number, y: number) {
   const { width, height } = await bounds(board(page));
   await board(page).tap({ position: { x: x * width, y: y * height } });
-}
-
-async function tabTo(page: Page, control: Locator) {
-  // Safari on macOS uses Option-Tab to include buttons in the focus order.
-  const option = process.platform === "darwin" && test.info().project.use.browserName === "webkit";
-  for (let i = 0; i < 12; i++) {
-    await page.keyboard.press(option ? "Alt+Tab" : "Tab");
-    if (await control.evaluate((element) => element === document.activeElement)) return;
-  }
-  throw new Error("Control not reachable by Tab");
 }
 
 test("keyboard aims missing points, nudges, confirms, undoes and clears", async ({ page }) => {

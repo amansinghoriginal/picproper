@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
+import { keepFocusVisible } from "./focus";
 import "./gallery.css";
 
 function progress(photo: Photo) {
@@ -39,20 +40,33 @@ export function Gallery({
   const next = session.next();
   const first = selected[0];
   const count = items.length;
+  const previousCount = useRef(0);
   const numberOf = (id: number) => items.findIndex((item) => item.id === id) + 1;
 
-  useLayoutEffect(() => {
-    heading.current?.focus();
-    window.scrollTo(0, 0);
+  const watchRow = useCallback((row: HTMLLIElement | null) => {
+    if (!row) return;
+    return () => {
+      // Capture focus before React removes a failed import's row.
+      if (row.contains(document.activeElement)) heading.current?.focus();
+    };
   }, []);
+
+  useLayoutEffect(() => {
+    // Adding files disables the picker trigger. Don't steal focus as each decode finishes.
+    if (items.length > previousCount.current) {
+      window.scrollTo(0, 0);
+      heading.current?.focus();
+    } else keepFocusVisible();
+    previousCount.current = items.length;
+  }, [items]);
 
   return (
     <>
       <div className="prompt">
-        <h1 tabIndex={-1} ref={heading}>
+        <h1 tabIndex={-1} ref={heading} aria-describedby="gallery-progress">
           {onAdd ? "Your photos" : "Sample photos"}
         </h1>
-        <p role="status" aria-atomic="true">
+        <p id="gallery-progress" role="status" aria-atomic="true">
           {count} {count === 1 ? "photo" : "photos"} · {selected.length} selected
           {skipped > 0 && ` · ${skipped} skipped`}
           {loading > 0 && ` · Opening ${loading}…`}
@@ -67,7 +81,7 @@ export function Gallery({
       </div>
       <ul className="workspace gallery" aria-label="Photos">
         {items.map((item, index) => (
-          <li key={item.id}>
+          <li key={item.id} ref={watchRow}>
             <button
               className="open-photo"
               type="button"

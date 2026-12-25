@@ -28,7 +28,7 @@ export function installPrintFixture() {
   });
 }
 
-export async function alignSquareChart(page: Page) {
+export async function markSquareChart(page: Page) {
   await expect(page.getByRole("button", { name: "Place left eye" })).toBeFocused();
   // Shift advances 30 pixels. A 360-pixel head with 60 pixels above it fits the whole chart.
   for (const directions of [
@@ -42,6 +42,10 @@ export async function alignSquareChart(page: Page) {
     }
     await page.keyboard.press("Enter");
   }
+}
+
+export async function alignSquareChart(page: Page) {
+  await markSquareChart(page);
   await page.getByRole("button", { name: "Confirm four points" }).click();
 }
 
@@ -76,8 +80,8 @@ export async function tracePreview(page: Page) {
   };
 }
 
-export function stallDecode(page: Page) {
-  return page.evaluateHandle(() => {
+export function stallDecode(page: Page, fail = false) {
+  return page.evaluateHandle((fail) => {
     let release = () => {};
     const resume = new Promise<void>((resolve) => {
       release = resolve;
@@ -89,9 +93,13 @@ export function stallDecode(page: Page) {
         window.createImageBitmap = decode;
         image = await Reflect.apply(target, receiver, args);
         await resume;
+        if (fail) {
+          image?.close();
+          throw new DOMException("Synthetic decode failure", "InvalidStateError");
+        }
         return image;
       },
     });
     return { release, width: () => image?.width };
-  });
+  }, fail);
 }

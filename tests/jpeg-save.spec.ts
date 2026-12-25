@@ -133,7 +133,7 @@ test("offline downloads match each verified preview, mixed sheet and individual 
 test("format changes discard delayed verification and cancel a pending Save all", async ({
   context,
 }) => {
-  const { page, close } = await openPrivate(context, root);
+  const { page, check, close } = await openPrivate(context, root);
   const downloads: Download[] = [];
   page.on("download", (item) => downloads.push(item));
   await select(page);
@@ -150,6 +150,13 @@ test("format changes discard delayed verification and cancel a pending Save all"
   await page.getByRole("radio", { name: "Individual" }).check();
   await format(page).selectOption("JPEG");
   await expect(button(page, "Save JPEG")).toBeEnabled();
+  // Switch back immediately while PNG work can still be in flight.
+  for (let i = 0; i < 6; i++) {
+    await format(page).selectOption("PNG");
+    await format(page).selectOption("JPEG");
+    await expect(button(page, "Save JPEG")).toBeEnabled();
+  }
+  await check();
   const pending = await stallDecode(page);
   await button(page, "Save all 2 photos").click();
   await expect.poll(() => pending.evaluate((gate) => gate.width())).toBe(600);
@@ -159,7 +166,11 @@ test("format changes discard delayed verification and cancel a pending Save all"
   await expect(button(page, "Save PNG")).toBeEnabled();
   await expect(page.getByText(/Save separately/)).toHaveCount(0);
   expect(downloads).toEqual([]);
+  const current = page.waitForEvent("download");
+  await button(page, "Save PNG").click();
+  compare(await read(await current, "picproper-2x2-1.png"), charts[0].rgb, 0);
   await close();
+  expect(downloads).toHaveLength(1);
 });
 
 test("a failed JPEG never falls back to PNG and copy changes replace the verified file", async ({

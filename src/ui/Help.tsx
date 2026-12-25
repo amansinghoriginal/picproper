@@ -51,11 +51,15 @@ export function PointTips() {
       </p>
       <p>
         Drag a point for a closer look, or select its name and tap again. Pinch to zoom and move the
-        view, or use the zoom buttons. Fit shows the whole photo.
+        view, or use the zoom buttons and pan arrows. Fit shows the whole photo.
       </p>
       <p>
         On the photo, use arrows to aim and Enter to place. On a placed point, arrows move it one
         pixel. Hold Shift for larger steps.
+      </p>
+      <p>
+        The controls report point positions, not what’s in the picture. You may need sighted help to
+        place the marks and check the photo and print preview.
       </p>
     </>
   );

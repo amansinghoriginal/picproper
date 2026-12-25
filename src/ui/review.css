@@ -35,13 +35,13 @@
 
 .crop-placeholder {
   display: grid;
-  height: 100%;
   place-items: center;
+  min-height: 100%;
   text-align: center;
-  overflow: auto;
 }
 
 .guides {
+  forced-color-adjust: none;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -99,6 +99,7 @@
 
 .adjustment button {
   font-size: 1.25rem;
+  padding-inline: 0;
 }
 
 .adjustment button:disabled {
@@ -221,10 +222,6 @@
 
   .adjustment label {
     grid-column: 1 / -1;
-  }
-
-  .adjustment button {
-    padding-inline: 0;
   }
 
   .measurements dl {

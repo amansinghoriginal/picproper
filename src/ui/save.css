@@ -59,12 +59,14 @@
   place-items: center;
   flex: none;
   width: 44px;
+  padding: 0;
   border-radius: 0.75rem;
   background: white;
   border: 1px solid #cdd2df;
 }
 
 .pagination button[aria-disabled="true"],
+.decision .secondary[aria-disabled="true"],
 .decision .secondary:disabled {
   cursor: default;
   background: none;
@@ -105,7 +107,7 @@
 
 .print-option select {
   width: 5.75rem;
-  min-height: 44px;
+  height: max(44px, 2em);
   margin-left: auto;
   font: inherit;
   color: inherit;
