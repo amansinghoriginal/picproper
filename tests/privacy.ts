@@ -6,6 +6,29 @@ import { current, mark, script, staticFiles, style } from "./staticFiles";
 export const root = "http://127.0.0.1:4173/";
 export const subpath = "http://127.0.0.1:4174/picproper/";
 
+export async function probeCompressor(page: Page, url: string) {
+  const [worker] = page.workers();
+  if (!worker) throw new Error("No compression worker");
+  const directives = await worker.evaluate(
+    (url) =>
+      new Promise<string[]>((resolve) => {
+        const denied = new Set<string>();
+        self.addEventListener("securitypolicyviolation", (event) => {
+          denied.add(event.effectiveDirective);
+          if (denied.size === 2) resolve([...denied]);
+        });
+        void fetch(url).catch(() => {});
+        try {
+          Reflect.get(self, "importScripts")(url);
+        } catch {
+          // The policy events, not an exception or a failed request, are the evidence.
+        }
+      }),
+    url,
+  );
+  expect(directives.sort()).toEqual(["connect-src", "script-src-elem"]);
+}
+
 export function watchDownloadUrls(page: Page) {
   return page.evaluateHandle(() => {
     const active = new Set<string>();

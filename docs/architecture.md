@@ -141,7 +141,7 @@ Restoring an earlier release on the host follows exactly the same path. The firs
 
 ## Publishing
 
-The planned address is `picproper.amantalks.com`. GitHub Pages with a custom subdomain is preferred, subject to verifying network isolation. DNS and deployment are deferred. Keep paths relative so the app also works under `/picproper/`.
+The planned address is `picproper.amantalks.com`. GitHub Pages on a dedicated project subdomain is a candidate, not an approved deployment. See the [host comparison and live gates](hosting.md). Keep paths relative for `/picproper/` compatibility, but never use a shared origin for production.
 
 Assume no configurable response headers on Pages. If the host blocks workers, keep manual editing and in-page compression. If the worker boundaries cannot be demonstrated, ship without workers (`worker-src 'none'` from startup) or use a static host that can enforce the required headers and repeat the checks there. Do not deploy if the page boundary fails. Repeat the service worker restrictions, cache and update traffic checks on the actual host before release. Likewise, settle any future local model and runtime assets before disabling resource loads; do not fetch them on first use.
 
