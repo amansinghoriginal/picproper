@@ -14,8 +14,13 @@ export default defineConfig({
             attrs: {
               "http-equiv": "Content-Security-Policy",
               content:
-                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'none'; base-uri 'none'; form-action 'none'",
+                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'",
             },
+          },
+          {
+            tag: "meta",
+            injectTo: "head-prepend",
+            attrs: { "http-equiv": "x-dns-prefetch-control", content: "off" },
           },
         ];
       },
