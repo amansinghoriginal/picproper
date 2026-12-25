@@ -167,6 +167,7 @@ test("unresponsive startup gates selection, then falls back without retrying off
 });
 
 test("manual save survives a host that disallows Blob workers", async ({ page, context }) => {
+  await page.addInitScript(observePrivacy, "");
   await page.route(root, async (route) => {
     const response = await route.fetch();
     await route.fulfill({
@@ -182,9 +183,16 @@ test("manual save survives a host that disallows Blob workers", async ({ page, c
   await page.goto(root);
   await expect(page).toHaveTitle("Worker blocked");
   await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
-  expect(page.workers()).toHaveLength(0);
+  // Registration can raise the first violation before Firefox reports the
+  // blocked Blob worker's close event. It must never become ready or do work.
+  await expect.poll(() => page.workers().length).toBe(0);
   await context.setOffline(true);
   await saveManually(page);
+  expect(await page.evaluate(() => window.workerAudit)).toMatchObject({
+    ready: false,
+    revoked: true,
+    replies: 0,
+  });
 });
 
 test("a worker error during export settles on local compression", async ({ context }) => {
