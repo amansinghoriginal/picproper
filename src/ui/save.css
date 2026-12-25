@@ -1,0 +1,22 @@
+.sheet-mat {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  background: #e8ecf5;
+  border-radius: 1.25rem;
+  padding: clamp(0.875rem, 2.5vw, 2rem);
+}
+
+.sheet-mat canvas {
+  width: 100%;
+  min-width: 0;
+  box-shadow: 0 0.25rem 1.25rem #18223c24;
+}
+
+@media (max-width: 760px) {
+  .editing:has(.sheet-mat) .prompt p {
+    min-height: 0;
+  }
+}

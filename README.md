@@ -6,15 +6,15 @@ You already have a camera. Take as many photos as you need at home, then pay onl
 
 PicProper is a free, open-source browser app **in development**. The first release will prepare photos for U.S. paper passport applications for adults, children and babies. It is not an [online renewal](https://travel.state.gov/en/passports/renew-replace/online/upload-digital-photo.html) photo editor.
 
-## Planned workflow
+## How it works
 
 1. Choose a photo on your device.
-2. Check the eye and chin positions, mark the top of the head and review the crop.
-3. Save individual 2 x 2 inch photos or a 4 x 6 inch sheet with two photos and cutting guides.
+2. Mark both eyes, the top of the head and the chin, then review the crop.
+3. Preview and save a 4 × 6 inch PNG sheet with two matching 2 × 2 inch photos and cutting guides.
 
 ## Privacy
 
-PicProper is designed to process photos in your browser without uploading them. The app will cache its tools for offline use, not your photos or edits. Please use synthetic examples rather than personal photos in issues and pull requests.
+PicProper processes photos in your browser without uploading them. Once the built app finishes loading, you can disconnect and complete the whole workflow, including the download. Reopening the app offline isn’t supported yet. Starting over clears your photo and edits, not files you’ve downloaded. Please use synthetic examples rather than personal photos in issues and pull requests.
 
 PicProper is independent of the U.S. Department of State. Check the [official photo requirements](https://travel.state.gov/en/passports/apply/help/photos.html) before applying.
 
@@ -24,7 +24,9 @@ Choose Adult, Child or Baby for photo tips, then open one JPEG or still PNG. Mar
 
 Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks; removing the photo starts over. A failed replacement leaves the current photo and marks intact.
 
-Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. Check the measurements and photo tips as needed. **Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review. Downloads are not available yet.
+Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. Check the measurements and photo tips as needed. **Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review.
+
+Check the sheet preview and select **Save PNG**. Look in your browser’s downloads for `picproper-4x6.png`. Order a standard 4 × 6 inch print without cropping or scaling. Before cutting, measure the black line below the photos: it should be exactly one inch. Open **Printing tips** for details.
 
 Import limits are 32 MiB, 25 megapixels and 8,192 pixels per side. If needed, save a smaller copy or convert another format locally. For the production privacy restrictions, use the built app (`npm run build` then `npx vite preview`); the development server uses a live connection for updates.
 

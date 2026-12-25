@@ -61,6 +61,7 @@ test("review shows original pixels, optional checks and an accessible 100% view"
   await expect(page.getByText(/Not checked: sharpness/)).toBeVisible();
   await expect(page.getByText("Eye band: In range")).toBeVisible();
   await button(page, "Use this photo").tap();
+  await button(page, "Back to review").tap();
   await button(page, "Inspect at 100%").tap();
   const view = page.getByRole("region", { name: /100% inspection/ });
   await expect(tile(page)).toHaveCSS("width", "600px");
@@ -90,6 +91,7 @@ test("eye height is only a tip; framing changes revoke selection and cannot leav
   await button(page, "Confirm four points").click();
   await expect(page.getByText(/Tip: The eyes/)).toBeVisible();
   await button(page, "Use this photo").click();
+  await button(page, "Back to review").click();
   await button(page, "Adjust framing").click();
   await expect(page.getByText("Eye band: Out of range")).toBeVisible();
   await expect(page.locator(".guides .amber")).toBeVisible();
@@ -99,6 +101,8 @@ test("eye height is only a tip; framing changes revoke selection and cannot leav
   await button(page, "Rotate left").click();
   await expect(page.getByText("-0.5°", { exact: true }).last()).toBeVisible();
   await button(page, "Use this photo").click();
+  await button(page, "Back to review").click();
+  await button(page, "Adjust framing").click();
   const zoom = page.getByRole("slider", { name: /Zoom/ });
   await zoom.press("Home");
   await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
@@ -120,12 +124,14 @@ test("one override covers all warnings, not a new age, mark or photo", async ({ 
   await expect(page.getByText(/larger original/)).toBeVisible();
   await expect(decision(page)).toHaveCount(1);
   await button(page, "Use anyway").click();
+  await button(page, "Back to review").click();
   await expect(page.getByText(/selected despite warnings/)).toBeVisible();
   await expect(decision(page)).toHaveCount(0);
   await page.getByText("Photo tips · Adult").click();
   await page.getByRole("radio", { name: "Baby" }).check();
   await expect(page.getByText(/Closed eyes/)).toBeVisible();
   await button(page, "Use anyway").click();
+  await button(page, "Back to review").click();
   await button(page, "Edit points").click();
   await button(page, "Back to review").click();
   await expect(page.getByText(/selected despite warnings/)).toBeVisible();

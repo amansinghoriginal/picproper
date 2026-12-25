@@ -5,13 +5,15 @@ import { Align } from "./Align";
 import mark from "./mark.svg";
 import { Portrait } from "./Portrait";
 import { Review } from "./Review";
+import { Save } from "./Save";
 
 export function Welcome() {
   const [session] = useState(() => new PhotoSession());
   const { age, photo, error, pending } = useSyncExternalStore(session.subscribe, session.snapshot);
   const [ready, setReady] = useState(false);
-  const [editingPoints, setEditingPoints] = useState<number>();
-  const review = photo?.id !== editingPoints ? photo?.review : undefined;
+  const [view, setView] = useState<"align" | "review" | "sheet">("align");
+  const review = view === "align" ? undefined : photo?.review;
+  const approval = view === "sheet" ? review?.approval : undefined;
   const picker = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
   const logo = useRef<HTMLImageElement>(null);
@@ -90,14 +92,22 @@ export function Welcome() {
       </header>
 
       <main className={photo ? "editing" : undefined}>
-        {photo && review ? (
+        {approval ? (
+          <Save
+            approval={approval}
+            session={session}
+            pending={pending}
+            onReview={() => setView("review")}
+          />
+        ) : photo && review ? (
           <Review
             key={photo.id}
             photo={photo}
             review={review}
             session={session}
             pending={pending}
-            onEditPoints={() => setEditingPoints(photo.id)}
+            onEditPoints={() => setView("align")}
+            onSave={() => setView("sheet")}
           />
         ) : photo ? (
           <Align
@@ -105,7 +115,7 @@ export function Welcome() {
             photo={photo}
             session={session}
             pending={pending}
-            onReview={() => setEditingPoints(undefined)}
+            onReview={() => setView("review")}
           />
         ) : (
           <>
@@ -122,7 +132,7 @@ export function Welcome() {
         )}
 
         <div className="guidance">
-          {review ? (
+          {approval ? null : review ? (
             <details>
               <summary>Photo tips · {age}</summary>
               {guidance}
