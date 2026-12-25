@@ -90,34 +90,33 @@ function validOrder({ leftEye, rightEye, crown, chin }: Marks) {
   return dx > 0 && side(crown) < 0 && side(chin) > 0;
 }
 
-// Allow only floating-point noise from rotating and translating exact boundaries.
-const epsilon = Number.EPSILON * 64 * Math.max(width, height);
-
 function advice(m: Measurements, age: Age): Advice[] {
   const findings: Advice[] = [];
   const { pixelsPerInch, eyeHeightFromBottom, maxRollDegrees } = preferences;
   const rollLimit = maxRollDegrees[age];
+  // Compare unrounded pixels with the same tolerance as the fitted boundaries.
   if (
-    m.headHeight < requirements.headHeight.min * pixelsPerInch - epsilon ||
-    m.headHeight > requirements.headHeight.max * pixelsPerInch + epsilon
+    m.headHeight < requirements.headHeight.min * pixelsPerInch - edgeTolerance ||
+    m.headHeight > requirements.headHeight.max * pixelsPerInch + edgeTolerance
   ) {
     findings.push({ severity: "warning", code: "head-size" });
   }
-  if (m.headroom < preferences.minHeadroom * height - epsilon) {
+  if (m.headroom < preferences.minHeadroom * height - edgeTolerance) {
     findings.push({ severity: "warning", code: "headroom" });
   }
-  if (Math.abs(m.horizontalOffset) > preferences.maxHorizontalOffset * width + epsilon) {
+  if (Math.abs(m.horizontalOffset) > preferences.maxHorizontalOffset * width + edgeTolerance) {
     findings.push({ severity: "warning", code: "horizontal-offset" });
   }
-  if (rollLimit !== null && Math.abs(m.rollDegrees) > rollLimit + epsilon) {
+  const rollTolerance = Number.EPSILON * 64 * Math.max(width, height);
+  if (rollLimit !== null && Math.abs(m.rollDegrees) > rollLimit + rollTolerance) {
     findings.push({ severity: "warning", code: "roll" });
   }
-  if (m.sourceWidth < preferences.minSourceWidth - epsilon) {
+  if (m.sourceWidth < preferences.minSourceWidth - edgeTolerance) {
     findings.push({ severity: "warning", code: "resolution" });
   }
   if (
-    m.eyeHeightFromBottom < eyeHeightFromBottom.min * height - epsilon ||
-    m.eyeHeightFromBottom > eyeHeightFromBottom.max * height + epsilon
+    m.eyeHeightFromBottom < eyeHeightFromBottom.min * height - edgeTolerance ||
+    m.eyeHeightFromBottom > eyeHeightFromBottom.max * height + edgeTolerance
   ) {
     findings.push({ severity: "tip", code: "eye-height" });
   }

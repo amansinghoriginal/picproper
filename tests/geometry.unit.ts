@@ -102,6 +102,30 @@ test("a source edge can force a warning without making the crop impossible", () 
   assert.deepEqual(impossible, { ok: false, findings: [{ severity: "error", code: "coverage" }] });
 });
 
+test("reflected fits agree at 5% headroom and still warn at 29.99 px", () => {
+  for (const direction of [-1, 1]) {
+    const x = 600 + direction * 300;
+    const photo = {
+      ...input,
+      source: { width: 1200, height: 1200 },
+      marks: {
+        leftEye: { x: x - 60, y: 500 - direction },
+        rightEye: { x: x + 60, y: 500 + direction },
+        crown: { x, y: 280 },
+        chin: { x, y: 720 },
+      },
+    };
+    const result = valid(photo);
+    near(result.measurements.headroom, 30);
+    near(result.measurements.horizontalOffset, direction * 30);
+    assert.deepEqual(result.findings, []);
+    const crown = mapPoint(result.inverse, { x: result.output.crown.x, y: 29.99 });
+    const miss = valid({ ...photo, marks: { ...photo.marks, crown } }, result.frame);
+    near(miss.measurements.headroom, 29.99);
+    assert.deepEqual(miss.findings, [{ severity: "warning", code: "headroom" }]);
+  }
+});
+
 test("automatic framing can trade some head size for sufficient source width", () => {
   const result = valid({
     ...input,
