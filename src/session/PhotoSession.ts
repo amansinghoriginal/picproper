@@ -384,12 +384,14 @@ export class PhotoSession {
     return this.#run(async () => {
       const file = this.#imports.get(id);
       if (!file) return;
+      const current = () => this.#imports.has(id);
       try {
         const source = await readPhoto(file);
-        if (!this.#imports.has(id)) return;
-        const image = await decodePhoto(source);
+        if (!current()) return;
+        const image = await decodePhoto(source, current);
+        if (!image) return;
         try {
-          if (!this.#imports.has(id)) return;
+          if (!current()) return;
           const photo: Photo = {
             id,
             revision: 0,
@@ -406,7 +408,7 @@ export class PhotoSession {
           image.close();
         }
       } catch (error) {
-        if (!this.#imports.has(id)) return;
+        if (!current()) return;
         const message =
           error instanceof PhotoError
             ? error.message
@@ -427,14 +429,17 @@ export class PhotoSession {
   withOriginal<T>(version: Revision, use: (image: ImageBitmap) => T) {
     return this.#run(async () => {
       const source = this.#sources.get(version.id);
-      if (!source || !this.isCurrent(version)) return;
+      const current = () => this.isCurrent(version);
+      if (!source || !current()) return;
       try {
-        this.#active = { id: version.id, image: await decodePhoto(source) };
-        if (!this.isCurrent(version)) return;
-        const result = await use(this.#active.image);
-        if (this.isCurrent(version)) return result;
+        const image = await decodePhoto(source, current);
+        if (!image) return;
+        this.#active = { id: version.id, image };
+        if (!current()) return;
+        const result = await use(image);
+        if (current()) return result;
       } catch (error) {
-        if (this.isCurrent(version)) throw error;
+        if (current()) throw error;
       } finally {
         this.#active?.image.close();
         this.#active = undefined;

@@ -199,7 +199,10 @@ export async function readPhoto(file: Blob): Promise<PhotoSource> {
   }
 }
 
-export async function decodePhoto({ bytes, width, height, jpegEnd, pngExif, chart }: PhotoSource) {
+export async function decodePhoto(
+  { bytes, width, height, jpegEnd, pngExif, chart }: PhotoSource,
+  current: () => boolean,
+) {
   if (chart) {
     try {
       await verifyColor(chart);
@@ -207,6 +210,7 @@ export async function decodePhoto({ bytes, width, height, jpegEnd, pngExif, char
       throw new PhotoError(bytes.type === "image/heic" ? unsupportedHeif : unsupportedColor);
     }
   }
+  if (!current()) return;
   try {
     // Ultra HDR JPEGs can append a gain map after the primary still's EOI.
     let source = jpegEnd && jpegEnd < bytes.size ? bytes.slice(0, jpegEnd, bytes.type) : bytes;
@@ -217,6 +221,11 @@ export async function decodePhoto({ bytes, width, height, jpegEnd, pngExif, char
       source = new Blob([bytes.slice(0, start), bytes.slice(end)], { type: bytes.type });
     }
     const image = await createImageBitmap(source, decodeOptions);
+    // Native decoding cannot be interrupted. Avoid another full-size conversion surface.
+    if (!current()) {
+      image.close();
+      return;
+    }
     if (
       (image.width === width && image.height === height) ||
       (bytes.type === "image/jpeg" && image.width === height && image.height === width)
