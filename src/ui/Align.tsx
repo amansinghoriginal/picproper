@@ -18,15 +18,17 @@ export function Align({
   photo,
   session,
   pending,
+  onReview,
 }: {
   photo: Photo;
   session: PhotoSession;
   pending: boolean;
+  onReview: () => void;
 }) {
   const { alignment, width, height } = photo;
   const { marks, state } = alignment;
   const count = order.filter((name) => marks[name]).length;
-  const [selected, setSelected] = useState<Mark>(order[0]);
+  const [selected, setSelected] = useState<Mark>(photo.previous?.selected ?? order[0]);
   const [cursor, setCursor] = useState<Point>();
   const [view, setView] = useState(fitView);
   const board = useRef<HTMLButtonElement>(null);
@@ -170,19 +172,17 @@ export function Align({
           {state === "ready" && "Check all four points. Select one to move it."}
           {state === "confirmed" && "Four points confirmed. Moving a point clears confirmation."}
         </p>
-        {state !== "confirmed" && (
-          <button
-            type="button"
-            className="choose"
-            disabled={pending || state !== "ready"}
-            onClick={() => {
-              session.confirmMarks();
-              board.current?.focus();
-            }}
-          >
-            Confirm four points
-          </button>
-        )}
+        <button
+          type="button"
+          className="choose"
+          disabled={pending || (state !== "ready" && state !== "confirmed")}
+          onClick={() => {
+            session.confirmMarks();
+            onReview();
+          }}
+        >
+          {state === "confirmed" ? "Back to review" : "Confirm four points"}
+        </button>
         <details>
           <summary>Where to mark and how to adjust</summary>
           <p>

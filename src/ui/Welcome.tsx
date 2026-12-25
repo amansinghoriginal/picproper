@@ -4,11 +4,14 @@ import { PhotoSession } from "../session/PhotoSession";
 import { Align } from "./Align";
 import mark from "./mark.svg";
 import { Portrait } from "./Portrait";
+import { Review } from "./Review";
 
 export function Welcome() {
   const [session] = useState(() => new PhotoSession());
   const { age, photo, error, pending } = useSyncExternalStore(session.subscribe, session.snapshot);
   const [ready, setReady] = useState(false);
+  const [editingPoints, setEditingPoints] = useState<number>();
+  const review = photo?.id !== editingPoints ? photo?.review : undefined;
   const picker = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
   const logo = useRef<HTMLImageElement>(null);
@@ -36,6 +39,39 @@ export function Welcome() {
     };
   }, [session]);
 
+  const guidance = (
+    <>
+      <fieldset>
+        <legend>Who’s in the photo?</legend>
+        <div className="choices">
+          {ages.map((option) => (
+            <label key={option}>
+              <input
+                type="radio"
+                name="age"
+                value={option}
+                checked={age === option}
+                onChange={() => session.edit(option)}
+              />
+              <span>
+                <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="m5 12 5 5L20 7" />
+                </svg>
+                {option}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="tip" role="status" aria-atomic="true">
+        <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M9 17c0-3-4-4-4-9a7 7 0 1 1 14 0c0 5-4 6-4 9Zm1 4h4" />
+        </svg>
+        {photoTips[age]}
+      </p>
+    </>
+  );
+
   return (
     <>
       <header>
@@ -54,8 +90,23 @@ export function Welcome() {
       </header>
 
       <main className={photo ? "editing" : undefined}>
-        {photo ? (
-          <Align key={photo.id} photo={photo} session={session} pending={pending} />
+        {photo && review ? (
+          <Review
+            key={photo.id}
+            photo={photo}
+            review={review}
+            session={session}
+            pending={pending}
+            onEditPoints={() => setEditingPoints(photo.id)}
+          />
+        ) : photo ? (
+          <Align
+            key={photo.id}
+            photo={photo}
+            session={session}
+            pending={pending}
+            onReview={() => setEditingPoints(undefined)}
+          />
         ) : (
           <>
             <div className="intro">
@@ -71,34 +122,19 @@ export function Welcome() {
         )}
 
         <div className="guidance">
-          <fieldset>
-            <legend>Who’s in the photo?</legend>
-            <div className="choices">
-              {ages.map((option) => (
-                <label key={option}>
-                  <input
-                    type="radio"
-                    name="age"
-                    value={option}
-                    checked={age === option}
-                    onChange={() => session.edit(option)}
-                  />
-                  <span>
-                    <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
-                      <path d="m5 12 5 5L20 7" />
-                    </svg>
-                    {option}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <p className="tip" role="status" aria-atomic="true">
-            <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M9 17c0-3-4-4-4-9a7 7 0 1 1 14 0c0 5-4 6-4 9Zm1 4h4" />
-            </svg>
-            {photoTips[age]}
-          </p>
+          {review ? (
+            <details>
+              <summary>Photo tips · {age}</summary>
+              {guidance}
+              <p>
+                Use a sharp, unaltered color photo from the last six months. Check for a plain white
+                or off-white background without shadows. Keep the full face visible, including under
+                any head covering.
+              </p>
+            </details>
+          ) : (
+            guidance
+          )}
           <input
             hidden
             disabled={!ready}
@@ -133,7 +169,9 @@ export function Welcome() {
               : photo
                 ? error
                   ? "Your previous photo is still open."
-                  : "Photo ready"
+                  : review
+                    ? null
+                    : "Photo ready"
                 : "JPEG or PNG · One photo at a time"}
           </p>
           {error && <p role="alert">{error}</p>}

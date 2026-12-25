@@ -1,6 +1,15 @@
 import { type CropResult, fitCrop, type Mark, type Point, type Size } from "../core/geometry";
 import { decodePhoto, makePreview, PhotoError, type PhotoSource, readPhoto } from "../core/photo";
+import { RenderError, renderTile } from "../core/render";
 import type { Age } from "../profiles/usPassportPrint";
+import {
+  type Approval,
+  automatic,
+  display,
+  type Framing,
+  type Review,
+  startReview,
+} from "./Review";
 
 type SavedMarks = { readonly [K in Mark]: Readonly<Point> };
 type Alignment = Readonly<
@@ -27,6 +36,7 @@ export interface Photo extends Revision {
   readonly preview: HTMLCanvasElement;
   readonly alignment: Alignment;
   readonly previous?: Readonly<{ marks: Partial<SavedMarks>; selected: Mark }>;
+  readonly review?: Review;
 }
 
 interface State {
@@ -54,10 +64,13 @@ export class PhotoSession {
   #update(state: State) {
     // Marks are shared by later revisions and undo. Keep the preview canvas releasable.
     const { photo } = state;
+    const canvas = this.#state.photo?.review?.pixels?.canvas;
+    if (canvas && canvas !== photo?.review?.pixels?.canvas) canvas.width = canvas.height = 0;
     if (photo) {
       Object.freeze(photo.alignment.marks);
       Object.freeze(photo.alignment);
       if (photo.previous) Object.freeze(photo.previous);
+      if (photo.review) Object.freeze(photo.review);
       Object.freeze(photo);
     }
     this.#state = Object.freeze(state);
@@ -78,13 +91,30 @@ export class PhotoSession {
         revision: photo.revision + 1,
         alignment: align(photo, age, marks),
         previous,
+        review: undefined,
       },
     });
   }
 
-  edit(age = this.#state.age) {
+  edit(age?: Age) {
     const { photo } = this.#state;
-    this.#revise(age, photo?.alignment.marks ?? {}, photo?.previous);
+    if (age === this.#state.age) return;
+    if (age && photo?.review && photo.alignment.state === "confirmed") {
+      const alignment = align(photo, age, photo.alignment.marks);
+      if (alignment.state === "ready") {
+        this.#review(
+          {
+            ...photo,
+            revision: photo.revision + 1,
+            alignment: { ...alignment, state: "confirmed" },
+          },
+          age,
+          photo.review.framing,
+        );
+        return;
+      }
+    }
+    this.#revise(age ?? this.#state.age, photo?.alignment.marks ?? {}, photo?.previous);
   }
 
   place(mark: Mark, { x, y }: Point) {
@@ -113,10 +143,86 @@ export class PhotoSession {
   confirmMarks() {
     const { photo, pending } = this.#state;
     if (!photo || pending || photo.alignment.state !== "ready") return;
-    this.#update({
-      ...this.#state,
-      photo: { ...photo, alignment: { ...photo.alignment, state: "confirmed" } },
+    this.#review(
+      { ...photo, alignment: { ...photo.alignment, state: "confirmed" } },
+      this.#state.age,
+      automatic,
+    );
+  }
+
+  adjust(changes?: Partial<Framing>) {
+    const { photo, age } = this.#state;
+    if (!photo?.review || photo.alignment.state !== "confirmed") return;
+    const current = photo.review.framing;
+    const framing = changes ? Object.freeze({ ...current, ...changes }) : automatic;
+    if (
+      !photo.review.error &&
+      (Object.keys(automatic) as (keyof Framing)[]).every((key) => framing[key] === current[key])
+    )
+      return;
+    this.#review({ ...photo, revision: photo.revision + 1 }, age, framing);
+  }
+
+  #review(photo: Photo, age: Age, framing: Framing) {
+    const review = startReview(photo, age, framing);
+    const next = { ...photo, review };
+    this.#update({ ...this.#state, age, photo: next });
+    if (review.crop.ok) void this.#render(next, review);
+  }
+
+  async #render(photo: Photo, review: Review) {
+    let result: Review;
+    try {
+      const tile = await this.withOriginal(photo, (image) => renderTile(image, review.crop));
+      if (!tile || !this.isCurrent(photo)) return;
+      result = { ...review, pixels: display(tile) };
+    } catch (error) {
+      if (!this.isCurrent(photo)) return;
+      result = {
+        ...review,
+        error:
+          error instanceof RenderError || error instanceof PhotoError
+            ? error.message
+            : "Couldn’t show the crop. Try again or choose another photo.",
+      };
+    }
+    this.#update({ ...this.#state, photo: { ...photo, review: result } });
+  }
+
+  approve(version: Revision, decision: "use" | "override") {
+    const { photo, pending, age } = this.#state;
+    const review = photo?.review;
+    if (
+      !photo ||
+      pending ||
+      !this.isCurrent(version) ||
+      photo.alignment.state !== "confirmed" ||
+      !review?.crop.ok ||
+      !review.pixels ||
+      review.approval
+    )
+      return;
+    const override = review.crop.findings.some((item) => item.severity === "warning");
+    if (override !== (decision === "override")) return;
+    const approval = Object.freeze({
+      id: photo.id,
+      revision: photo.revision,
+      age,
+      override,
+      tile: review.pixels.tile,
     });
+    this.#update({ ...this.#state, photo: { ...photo, review: { ...review, approval } } });
+    return approval;
+  }
+
+  isApproved(approval: Approval) {
+    const { pending, photo, age } = this.#state;
+    return (
+      !pending &&
+      this.isCurrent(approval) &&
+      approval.age === age &&
+      photo?.review?.approval === approval
+    );
   }
 
   // Serialize full-size decodes, including replacements, even after a failed operation.

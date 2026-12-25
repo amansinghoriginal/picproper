@@ -50,6 +50,8 @@ test("keyboard aims missing points, nudges, confirms, undoes and clears", async 
   await expect(status(page)).not.toContainText("confirmed");
   await tabTo(page, confirm(page));
   await page.keyboard.press("Enter");
+  await tabTo(page, button(page, "Edit points"));
+  await page.keyboard.press("Enter");
   await expect(status(page)).toContainText("Four points confirmed");
 
   await tabTo(page, button(page, "Left eye placed"));
@@ -100,6 +102,7 @@ test("tap-only corrections and inspection keep upright source locations through 
   for (const [x, y] of locations) await tap(page, x, y);
   await expect(confirm(page)).toBeEnabled();
   await confirm(page).tap();
+  await button(page, "Edit points").tap();
   const before = await pinPositions(page);
   await button(page, "Zoom in").tap();
   await expect(status(page)).toContainText("150% zoom");
@@ -134,11 +137,12 @@ test("tap-only corrections and inspection keep upright source locations through 
   await expect(confirm(page)).toBeDisabled();
   await tap(page, 0.32, 0.4);
   await confirm(page).tap();
+  await button(page, "Edit points").tap();
   await page.locator("input[type=file]").setInputFiles(png(1, 64, 64, true));
   await expect(page.getByRole("alert")).toContainText("fresh copy");
   await expect(status(page)).toContainText("Four points confirmed");
   await page.getByRole("radio", { name: "Baby" }).tap();
-  await expect(confirm(page)).toBeEnabled();
+  await expect(button(page, "Back to review")).toBeEnabled();
   await button(page, "Reset points").tap();
   await expect(status(page)).toContainText("Left eye selected, not placed");
   await expect(status(page)).toContainText("0 of 4 placed");
@@ -210,6 +214,7 @@ test("a fine correction stays on the dragged eye when released near its start", 
   await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.2);
   await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.7);
   await confirm(page).click();
+  await button(page, "Edit points").click();
   await expect(status(page)).toContainText("Chin selected, placed");
   const before = await pinPositions(page);
   await page.mouse.move(x, y);

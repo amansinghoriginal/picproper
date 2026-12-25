@@ -153,6 +153,132 @@ test("reusing a point or writing through old marks cannot alter confirmation or 
   expect(result).toEqual({ afterReuse: 350, current: true, afterWrites: 350, restored: 350 });
 });
 
+test("approval binds the checked pixels to the current photo, framing and guidance", async ({
+  page,
+}) => {
+  const result = await page.evaluate(
+    async (bytes) => {
+      const session = new window.sessionModule.PhotoSession();
+      await session.select(new Blob([new Uint8Array(bytes)]));
+      const current = () => {
+        const { photo } = session.snapshot();
+        if (!photo) throw new Error("Missing photo");
+        return photo;
+      };
+      session.place("leftEye", { x: 200, y: 200 });
+      session.place("rightEye", { x: 300, y: 200 });
+      session.place("crown", { x: 250, y: 100 });
+      session.place("chin", { x: 250, y: 350 });
+      session.confirmMarks();
+      const first = current();
+      const tooEarly = session.approve(first, "override");
+      // Drain the serialized original reads; no timers or test hooks in the app.
+      await session.withOriginal(first, () => {});
+      const bypass = session.approve(first, "use");
+      const approved = session.approve(first, "override");
+      if (!approved) throw new Error("Override failed");
+      const selected = session.isApproved(approved);
+      const samePixels = approved.tile === current().review?.pixels?.tile;
+      const duplicate = session.approve(first, "override");
+      session.adjust({ horizontal: 3 });
+      const stale = session.isApproved(approved);
+      await session.withOriginal(current(), () => {});
+      const oldDecision = session.approve(first, "override");
+      const corrected = session.approve(current(), "override");
+      if (!corrected) throw new Error("Correction failed");
+      session.edit("Baby");
+      const changed = session.isApproved(corrected);
+      const preserved = current().review?.framing.horizontal;
+      session.reset();
+      return {
+        tooEarly,
+        bypass,
+        selected,
+        samePixels,
+        duplicate,
+        stale,
+        oldDecision,
+        changed,
+        preserved,
+      };
+    },
+    [...png(1, 500, 500).buffer],
+  );
+  expect(result).toEqual({
+    tooEarly: undefined,
+    bypass: undefined,
+    selected: true,
+    samePixels: true,
+    duplicate: undefined,
+    stale: false,
+    oldDecision: undefined,
+    changed: false,
+    preserved: 3,
+  });
+});
+
+test("late renders and transparent originals cannot supply pixels or approval", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const session = new window.sessionModule.PhotoSession();
+    const source = new OffscreenCanvas(800, 800);
+    const context = source.getContext("2d");
+    if (!context) throw new Error("No canvas");
+    context.fillRect(0, 0, 800, 800);
+    async function confirm() {
+      await session.select(await source.convertToBlob());
+      session.place("leftEye", { x: 300, y: 350 });
+      session.place("rightEye", { x: 500, y: 350 });
+      session.place("crown", { x: 400, y: 160 });
+      session.place("chin", { x: 400, y: 560 });
+      session.confirmMarks();
+    }
+    const decode = window.createImageBitmap.bind(window);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started = () => {};
+    const paused = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let reads = 0;
+    window.createImageBitmap = (async (blob: Blob, options: ImageBitmapOptions) => {
+      const image = await decode(blob, options);
+      if (++reads === 2) {
+        started();
+        await gate;
+      }
+      return image;
+    }) as typeof createImageBitmap;
+    await confirm();
+    await paused;
+    session.adjust({ zoom: 50 });
+    release();
+    async function blocked() {
+      const { photo } = session.snapshot();
+      if (!photo) throw new Error("No photo");
+      await session.withOriginal(photo, () => {});
+      const review = session.snapshot().photo?.review;
+      return {
+        geometry: review?.crop.ok,
+        pixels: !!review?.pixels,
+        transparent: !!review?.error?.includes("transparent"),
+        approved: !!session.approve(photo, "override") || !!session.approve(photo, "use"),
+      };
+    }
+    const late = await blocked();
+    context.clearRect(400, 400, 1, 1);
+    await confirm();
+    return [late, await blocked()];
+  });
+  expect(result).toEqual([
+    { geometry: false, pixels: false, transparent: false, approved: false },
+    { geometry: true, pixels: false, transparent: true, approved: false },
+  ]);
+});
+
 test("a JPEG with an appended gain map opens only the primary still", async ({ page }) => {
   const primary = (await jpegChart(page))(1).buffer;
   const empty = (await malformedCharts(page)).emptyScan;

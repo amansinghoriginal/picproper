@@ -22,7 +22,9 @@ PicProper is independent of the U.S. Department of State. Check the [official ph
 
 Choose Adult, Child or Baby for photo tips, then open one JPEG or still PNG. Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons for a closer look.
 
-Confirm all four points together. Undo reverses one edit. Reset clears the marks; removing the photo starts over. A failed replacement leaves the current photo and marks intact. Confirmation records your choices, not photo suitability. Crop review and downloads are not available yet.
+Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks; removing the photo starts over. A failed replacement leaves the current photo and marks intact.
+
+Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. Check the measurements and photo tips as needed. **Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review. Downloads are not available yet.
 
 Import limits are 32 MiB, 25 megapixels and 8,192 pixels per side. If needed, save a smaller copy or convert another format locally. For the production privacy restrictions, use the built app (`npm run build` then `npx vite preview`); the development server uses a live connection for updates.
 
