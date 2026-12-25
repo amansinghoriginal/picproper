@@ -31,7 +31,7 @@ Show the app version in About. Record the exact rule revisions, model hashes and
 
 ## Release process
 
-Automate the work, not the decision to release. Release when a meaningful change is ready, not on every merge.
+Automate the work, not the decision to release. Release when a meaningful change is ready, not on every merge. Follow the [dependency maintenance and release evidence requirements](maintenance.md).
 
 1. **Prepare.** Tag a reviewed commit on `main` with a `v`-prefixed version. Build the release once. Run the automated checks against that build, complete relevant manual checks and archive the tested files with their checksums.
 2. **Draft.** Generate GitHub release notes from merged pull requests. Include fixes, known limitations, privacy or dependency changes, verification results, checksums and [corresponding source](architecture.md#publishing). Use GitHub Releases as the changelog.
