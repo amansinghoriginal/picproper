@@ -242,6 +242,11 @@ test("enlarged dialogs allow keyboard reading and return to their triggers", asy
   await page.goto(root);
   await expect(button(page, "Choose a photo")).toBeEnabled();
   await enlargeText(page);
+  // The default system font is narrower on macOS than on the Linux runner.
+  await page.locator(".brand").evaluate((node) => {
+    node.style.fontFamily = "Verdana, system-ui";
+  });
+  await checkLayout(page);
   for (const name of ["Privacy", "Help"]) {
     const trigger = page.getByRole("button", { name: new RegExp(`^${name}`) });
     await tabTo(page, trigger);

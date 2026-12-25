@@ -59,12 +59,12 @@ header {
 }
 
 .brand {
+  flex-wrap: wrap;
   gap: 0.65rem;
   color: #18223c;
   font-size: 1.625rem;
   font-weight: 780;
   letter-spacing: -0.035em;
-  overflow-wrap: normal;
 }
 
 .document,
