@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { checkLayout } from "../accessibility";
 import { marker } from "../charts";
 import { drawings, samples } from "../landmarks/build";
@@ -42,6 +42,27 @@ async function choose(page: Page, indices = [1]) {
   const picker = page.waitForEvent("filechooser");
   await button(page, "Choose a photo").tap();
   await (await picker).setFiles(indices.map(input));
+}
+
+async function checkAbout(root: Locator) {
+  await expect(root.getByText(/^PicProper · v0\.1\.0-alpha\.1 ·/)).toBeVisible();
+  await expect(
+    root.getByRole("link", { name: /^(Source code|Base source|Source repository)/ }),
+  ).toBeVisible();
+  await root.getByText("GNU General Public License · version 3", { exact: true }).tap();
+  await root.getByText("Third-party notices", { exact: true }).tap();
+  const texts = root.locator("pre");
+  await expect(texts.nth(1)).toContainText("Google MediaPipe Face Landmarker float16 v1");
+  await expect(texts.nth(1)).toContainText("Microsoft ONNX Runtime Web 1.31.1");
+  for (const [index, path] of [
+    "LICENSE",
+    "dist-alpha/THIRD-PARTY-NOTICES.md",
+    "dist-alpha/ROLLDOWN-NOTICE.txt",
+  ].entries()) {
+    const block = texts.nth(index);
+    await expect(block).toBeVisible();
+    expect((await block.textContent()) === readFileSync(path, "utf8"), path).toBe(true);
+  }
 }
 
 async function downloads(page: Page) {
@@ -133,6 +154,8 @@ for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
     const host = await serveBuild("/");
     try {
+      await page.goto(`${host.url}about.html`);
+      await checkAbout(page.getByRole("main"));
       await open(page, host.url);
       const requests = host.control.requests;
       await choose(page);
@@ -149,12 +172,7 @@ for (const width of [320, 1280]) {
           await body.getByText("2. Place four points", { exact: true }).tap();
           await expect(body.getByText(/These suggestions can be wrong/)).toBeVisible();
           await body.getByText("About PicProper", { exact: true }).tap();
-          await expect(body.getByText(/v0\.1\.0-alpha\.1/)).toBeVisible();
-          await body.getByText("GNU General Public License · version 3", { exact: true }).tap();
-          await body.getByText("Third-party notices", { exact: true }).tap();
-          expect(await body.locator("pre").nth(1).textContent()).toBe(
-            readFileSync("dist-alpha/THIRD-PARTY-NOTICES.md", "utf8"),
-          );
+          await checkAbout(body);
         } else {
           await expect(body).toContainText("models for eye and chin suggestions");
           await expect(body).toContainText("Ready to reopen offline");
@@ -225,6 +243,19 @@ for (const width of [320, 1280]) {
       for (let i = 0; i < 8; i++) await page.keyboard.press("Shift+ArrowUp");
       await page.keyboard.press("Enter");
       await button(page, "Confirm four points").tap();
+      await button(page, "Adjust framing").tap();
+      await button(page, "Move right").tap();
+      await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
+      await expect(button(page, "Use this photo")).toHaveCount(0);
+      const draft = page.getByRole("img", { name: /Editing preview/ }).locator("canvas");
+      await expect(draft).toBeVisible();
+      expect(
+        await draft.evaluate((node: HTMLCanvasElement) => {
+          const ctx = node.getContext("2d");
+          return [1, 300].map((x) => ctx?.getImageData(x, 300, 1, 1).data[3]);
+        }),
+      ).toEqual([0, 255]);
+      await button(page, "Reset framing").tap();
       const assisted = await downloads(page);
       expect(host.control.requests).toBe(requests);
       await open(page, fallback.url);

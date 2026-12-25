@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
 import { usPassportPrint } from "./src/profiles/usPassportPrint.ts";
@@ -57,6 +58,12 @@ export function staticApp(bundle?: {
           // Pin final bytes, including Vite's rewritten HTML. Never cache the whole public folder.
           const style = asset(/^assets\/index-[\w-]+\.css$/);
           const mark = asset(/^assets\/mark-[\w-]+\.svg$/);
+          if (alpha) {
+            appendFileSync(
+              join(dir, "THIRD-PARTY-NOTICES.md"),
+              execFileSync("python3", ["-B", "tools/models/alpha.py", "notices"]),
+            );
+          }
           const files = {
             "index.html": "text/html; charset=utf-8",
             [asset(/^assets\/index-[\w-]+\.js$/)]: "text/javascript",
