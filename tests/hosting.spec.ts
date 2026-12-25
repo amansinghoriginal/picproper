@@ -73,9 +73,11 @@ for (const base of ["/", "/picproper/"]) {
       context.on("request", () => requests++);
       page.on("websocket", () => requests++);
       for (const cold of [true, false]) {
-        const before = control.requests - control.scriptChecks;
+        const before = control.requests;
         const response = await page.goto(url);
         await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+        requests = 0;
+        const ready = control.requests;
         await expect(page.locator("dialog [aria-live]")).toContainText("Ready to reopen offline");
         expect(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope)).toBe(
           url,
@@ -86,15 +88,20 @@ for (const base of ["/", "/picproper/"]) {
         expect(await page.evaluate(() => caches.keys())).toEqual([
           `picproper:${base}:${current.version}`,
         ]);
-        if (cold) expect(response?.headers()["cache-control"]).toBe("max-age=600");
-        else {
+        if (cold) {
+          expect(response?.headers()["cache-control"]).toBe("max-age=600");
+          expect(control.traffic.slice(ready), "cold readiness").toEqual([]);
+        } else {
           // The controlling worker reconstructs the response, dropping the host headers.
           expect(response?.headers()["cache-control"]).toBeUndefined();
-          expect(control.requests - control.scriptChecks).toBe(before);
+          // Observe both the startup update() and the browser's delayed navigation
+          // check before selecting. Do not exempt even sw.js once the edit starts.
+          await expect
+            .poll(() => control.traffic.slice(before))
+            .toEqual(["worker check", "worker check"]);
         }
 
         const start = control.requests;
-        requests = 0;
         await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
         await alignSquareChart(page);
         await page.getByRole("button", { name: "Use this photo" }).click();
@@ -102,6 +109,7 @@ for (const base of ["/", "/picproper/"]) {
         await page.getByRole("button", { name: "Save PNG" }).click();
         expect(await (await downloading).failure()).toBeNull();
         expect(requests).toBe(0);
+        expect(control.traffic.slice(start), "edit and download").toEqual([]);
 
         await probePage(page);
         await probeCompressor(page, `${url}privacy-control`);
@@ -123,7 +131,7 @@ for (const base of ["/", "/picproper/"]) {
           });
           expect(blocked).toEqual(["fetch", "importScripts"]);
         }
-        expect(control.requests).toBe(start);
+        expect(control.traffic.slice(start), "privacy controls").toEqual([]);
       }
     } finally {
       await host.stop();

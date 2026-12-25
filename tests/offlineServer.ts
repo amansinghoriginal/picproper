@@ -32,6 +32,8 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
       if (data.at >= window.workerAudit?.readyAt) console.error(data.category);
     };
   });
+  // Only fixture categories are safe to include in assertion failures.
+  const traffic: string[] = [];
   const control = {
     cacheControl: "no-store",
     contentTypes: new Map<string, string>(),
@@ -44,8 +46,11 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
     stalled: 0,
     pending: 0,
     worker: "",
-    requests: 0,
+    get requests() {
+      return traffic.length;
+    },
     scriptChecks: 0,
+    traffic,
   };
   function publish(build: typeof current) {
     release = build;
@@ -54,16 +59,19 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
   }
   publish(current);
   const server = createServer((request, response) => {
-    control.requests++;
     const url = request.url ?? "";
     const path = url === base ? "index.html" : url.slice(base.length);
     const expected = path === "sw.js" ? "text/javascript" : release.staticFiles.get(path);
     if (request.method !== "GET" || !url.startsWith(base) || !expected) {
+      traffic.push(url === `${base}privacy-control` ? "privacy control" : "unexpected");
       response.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");
       return;
     }
     const type = control.contentTypes.get(path) ?? expected;
-    if (path === "sw.js" && request.headers["service-worker"] === "script") control.scriptChecks++;
+    if (path === "sw.js" && request.headers["service-worker"] === "script") {
+      control.scriptChecks++;
+      traffic.push("worker check");
+    } else traffic.push(path === "sw.js" ? "worker resource" : "build asset");
     if (control.unavailable === path) {
       control.failures++;
       response.writeHead(503).end();

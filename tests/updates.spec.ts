@@ -209,6 +209,40 @@ test("a complete update waits for all tabs and rollback uses the same path", asy
   }
 });
 
+test("navigation checks do not mask explicit worker updates during an edit", async ({
+  page,
+  context,
+}) => {
+  const host = await serveBuild("/picproper/", context);
+  await context.addInitScript(observePrivacy, "");
+  const attempts = connectionAttempts(context);
+  host.control.cacheControl = "max-age=600";
+  host.control.worker += `
+    self.addEventListener("message", (event) => {
+      if (event.data === "probe-update") event.waitUntil(self.registration.update());
+    });
+  `;
+  try {
+    await open(page, host.url);
+    const before = host.control.requests;
+    await open(page, host.url);
+    // Unlike the byte-exact host check, select immediately, even if the
+    // browser hasn't sent its automatic navigation check yet.
+    await page.locator("input[type=file]").setInputFiles(png());
+    await expect(page.getByRole("button", { name: "Place left eye" })).toBeFocused();
+    await expect
+      .poll(() => host.control.traffic.slice(before))
+      .toEqual(["worker check", "worker check"]);
+    expect(attempts).toEqual([]);
+
+    await page.evaluate(() => navigator.serviceWorker.controller?.postMessage("probe-update"));
+    await expect.poll(() => attempts.length).toBeGreaterThan(0);
+    await expect.poll(() => host.control.traffic.slice(before + 2)).toEqual(["worker check"]);
+  } finally {
+    await host.stop();
+  }
+});
+
 test("a stale worker response delays rollback on a cacheable static host", async ({
   page,
   context,
