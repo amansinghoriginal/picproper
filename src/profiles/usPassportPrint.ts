@@ -16,7 +16,8 @@ export const reviewPrompts: Record<Age, string> = {
 export const photoAdvice = [
   "Use a sharp, unaltered color photo from the last six months. Check that it still looks like the applicant and shows no one else.",
   "Face the camera against a plain white or off-white background. Check for shadows on the face and background.",
-  "Remove glasses unless medically exempt. For a religious or medical head covering, allow room for it but measure to the skull. Keep the full face visible.",
+  "Remove glasses unless medically exempt. For a religious or medical head covering, allow room for it but measure to the skull.",
+  "The State Department calls for a covering in one color with no patterns or visible holes. Check that neither the covering nor its shadow hides any part of the face.",
   "Check the State Department’s documentation requirements for exceptions. PicProper doesn’t need your reasons or documents.",
 ];
 

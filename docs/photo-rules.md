@@ -9,7 +9,7 @@ Follow the [State Department photo requirements](https://travel.state.gov/en/pas
 - Use one sharp, unaltered color photo taken within six months. Print at 2 x 2 inches on matte or glossy photo paper. Measure 1 to 1 3/8 inches from chin to crown (50% to 68.75% of the height), excluding hair and beard.
 - Center the full face, facing forward, against plain white or off-white without shadows. Prefer a neutral expression and closed mouth. No other person should appear.
 - Adults and children should have both eyes open and visible. Babies may have partly or fully closed eyes, discreet support and some head tilt. Keep hands, toys and pacifiers out of the photo.
-- Remove glasses unless medically exempt. Religious and medical head coverings must leave the face visible and free of shadows. Explain documentation requirements without collecting personal details.
+- Remove glasses unless medically exempt. Religious and medical head coverings must be one color without patterns or visible holes. Neither the covering nor its shadow may hide any part of the face. Explain the State Department’s instructions for signed statements without collecting personal details. Head covering guidance rechecked December 25, 2026.
 
 ## PicProper guidance
 

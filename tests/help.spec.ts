@@ -24,6 +24,11 @@ async function checkHelp(container: Locator) {
   );
   for (const tip of [...Object.values(photoTips), ...Object.values(warningText)])
     await expect(container).toContainText(tip);
+  const covering = container.getByText(/one color with no patterns or visible holes/);
+  await expect(covering).toBeVisible();
+  await expect(covering).toContainText(
+    "neither the covering nor its shadow hides any part of the face",
+  );
   await expect(container).toContainText("1 to 1⅜ inches");
   await expect(container).toContainText("600 × 600 pixel");
   await expect(container).toContainText("4 × 6 inch");
