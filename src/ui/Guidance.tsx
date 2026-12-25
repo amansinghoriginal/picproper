@@ -80,6 +80,7 @@ export function PhotoTips() {
 
 export function Footer({ welcome }: { welcome: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>
@@ -89,7 +90,12 @@ export function Footer({ welcome }: { welcome: boolean }) {
           ref={trigger}
           aria-haspopup="dialog"
           aria-label={welcome ? "Privacy: No uploads or accounts needed." : "Privacy"}
-          onClick={() => dialog.current?.showModal()}
+          onClick={() => {
+            if (!dialog.current) return;
+            dialog.current.showModal();
+            dialog.current.scrollTop = 0;
+            heading.current?.focus({ preventScroll: true });
+          }}
         >
           <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
             <path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Zm-3.5 9.5L11 14l5-5" />
@@ -113,7 +119,9 @@ export function Footer({ welcome }: { welcome: boolean }) {
         aria-labelledby="privacy-heading"
         onClose={() => trigger.current?.focus()}
       >
-        <h2 id="privacy-heading">Privacy</h2>
+        <h2 ref={heading} id="privacy-heading" tabIndex={-1}>
+          Privacy
+        </h2>
         <p>
           PicProper opens and edits photos in this tab. It doesn’t upload photos, track you or store
           your edits. Start over or close the tab to clear the session.
