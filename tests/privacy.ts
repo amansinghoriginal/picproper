@@ -1,0 +1,157 @@
+import { readdirSync } from "node:fs";
+import { type BrowserContext, expect, type Page, type Request } from "@playwright/test";
+import { marker } from "./charts";
+
+export const root = "http://127.0.0.1:4173/";
+export const subpath = "http://127.0.0.1:4174/picproper/";
+
+function startupFiles(url: string) {
+  const files = readdirSync("dist/assets");
+  function asset(pattern: RegExp) {
+    const matches = files.filter((file) => pattern.test(file));
+    if (matches.length !== 1) throw new Error(`Expected one production asset for ${pattern}`);
+    return `${url}assets/${matches[0]}`;
+  }
+  return new Map([
+    [url, "document"],
+    [asset(/^index-[\w-]+\.js$/), "script"],
+    [asset(/^index-[\w-]+\.css$/), "stylesheet"],
+    [asset(/^mark-[\w-]+\.svg$/), "image"],
+  ]);
+}
+
+async function inspect(page: Page, url: string) {
+  // Return categories only, never storage contents, URLs, filenames or log messages.
+  const leaks = await page.evaluate(
+    async ({ url, marker }) => {
+      const leaks: string[] = [];
+      if (location.href !== url) leaks.push("URL");
+      if (window.name || history.state !== null) leaks.push("navigation state");
+      if (document.body.textContent?.includes(marker)) leaks.push("private text");
+      for (const input of document.querySelectorAll<HTMLInputElement>("input[type=file]")) {
+        if (input.value) leaks.push("file selection");
+      }
+      if (localStorage.length) leaks.push("local storage");
+      if (sessionStorage.length) leaks.push("session storage");
+      if ((await caches.keys()).length) leaks.push("cache");
+      if ((await indexedDB.databases()).length) leaks.push("database");
+      return leaks;
+    },
+    { url, marker },
+  );
+  if ((await page.context().cookies()).length) leaks.push("cookie");
+  return leaks;
+}
+
+/** Start in a fresh context. Call check after each operation and close before disposal. */
+export async function openPrivate(context: BrowserContext, url: string, offline = false) {
+  const files = startupFiles(url);
+  const missing = new Set<string>();
+  const failures = new Set<string>();
+  let starting = false;
+  let leaving = false;
+  const allowed = (request: Request) =>
+    starting &&
+    request.method() === "GET" &&
+    !request.redirectedFrom() &&
+    files.get(request.url()) === request.resourceType();
+
+  context.on("request", (request) => {
+    if (allowed(request)) missing.delete(request.url());
+    else failures.add("unexpected request");
+  });
+  context.on("requestfailed", () => failures.add("failed request"));
+  context.on("response", (response) => {
+    if (!response.ok()) failures.add("unexpected response");
+  });
+  await context.route("**/*", (route) =>
+    allowed(route.request()) ? route.continue() : route.abort(),
+  );
+  await context.routeWebSocket("**/*", (socket) => {
+    failures.add("socket");
+    return socket.close();
+  });
+  context.on("weberror", () => failures.add("page error"));
+  context.on("console", (message) => {
+    // Firefox can emit this exact diagnostic on constructing DecompressionStream.
+    if (
+      !starting &&
+      context.browser()?.browserType().name() === "firefox" &&
+      message.type() === "warning" &&
+      message.text() ===
+        `[JavaScript Warning: "The execution of microtasks on this page was reordered to avoid unsafe execution." {file: "${url}" line: 0}]`
+    )
+      return;
+    if (message.text() === "Blocked by CSP") failures.add("policy violation");
+    else if (message.text() === "Storage operation") failures.add("storage operation");
+    else failures.add("console");
+  });
+  await context.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    const report = console.error.bind(console);
+    // A blocked operation need not produce a Playwright request event.
+    document.addEventListener("securitypolicyviolation", () => report("Blocked by CSP"));
+    // Catch short-lived writes between snapshots without preventing the operation.
+    function observe<T extends (...args: never[]) => unknown>(method: T) {
+      return new Proxy(method, {
+        apply(target, receiver, args) {
+          report("Storage operation");
+          return Reflect.apply(target, receiver, args);
+        },
+      });
+    }
+    Storage.prototype.setItem = observe(Storage.prototype.setItem);
+    IDBFactory.prototype.open = observe(IDBFactory.prototype.open);
+    CacheStorage.prototype.open = observe(CacheStorage.prototype.open);
+    if ("getDirectory" in StorageManager.prototype) {
+      StorageManager.prototype.getDirectory = observe(StorageManager.prototype.getDirectory);
+    }
+  });
+
+  const page = await context.newPage();
+  context.on("page", () => failures.add("extra page"));
+  page.on("framenavigated", (frame) => {
+    if (frame.url() !== url && !(leaving && frame.url() === "about:blank")) failures.add("URL");
+  });
+
+  function assertClean() {
+    if (failures.size) throw new Error(`Privacy check failed: ${[...failures].join(", ")}`);
+  }
+
+  async function check() {
+    for (const leak of await inspect(page, url)) failures.add(leak);
+    assertClean();
+  }
+
+  async function start() {
+    starting = true;
+    for (const file of files.keys()) missing.add(file);
+    await page.goto(url);
+    await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+    starting = false;
+    if (missing.size) failures.add("missing startup file");
+    if (offline) await context.setOffline(true);
+    expect(await page.evaluate(() => navigator.onLine)).toBe(!offline);
+    await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
+    await check();
+  }
+
+  await start();
+
+  async function close() {
+    // Browser teardown can drop CSP events. Exercise exit handlers once while
+    // the document is still observable, then actually leave the app.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+    await check();
+    leaving = true;
+    await page.goto("about:blank");
+    leaving = false;
+    assertClean();
+    if (offline) await context.setOffline(false);
+    await start();
+    await page.close();
+    assertClean();
+  }
+
+  return { page, check, close };
+}
