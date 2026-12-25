@@ -217,6 +217,90 @@ test("approval binds the checked pixels to the current photo, framing and guidan
   });
 });
 
+test("approvals follow import order, not review order, and cannot cross photos", async ({
+  page,
+}) => {
+  const results = await page.evaluate(
+    async (bytes) => {
+      const session = new window.sessionModule.PhotoSession();
+      const source = new Blob([new Uint8Array(bytes)]);
+      await session.add([source, source, source], 6);
+      const [first, second, third] = session.snapshot().items;
+      if (!first || first.loading || !second || second.loading || !third || third.loading) {
+        throw new Error("Missing photos");
+      }
+      async function review(id: number) {
+        session.open(id);
+        session.place("leftEye", { x: 200, y: 200 });
+        session.place("rightEye", { x: 300, y: 200 });
+        session.place("crown", { x: 250, y: 100 });
+        session.place("chin", { x: 250, y: 350 });
+        session.confirmMarks();
+        const photo = session.snapshot().photo;
+        if (!photo) throw new Error("Missing crop");
+        await session.withOriginal(photo, () => {});
+        return photo;
+      }
+      const c = await review(third.id);
+      const approvedC = session.approve(c, "override");
+      const tileC = session.snapshot().photo?.review?.pixels?.canvas;
+      const b = await review(second.id);
+      const approvedB = session.approve(b, "override");
+      const a = await review(first.id);
+      const wrong = session.approve(c, "override");
+      const approvedA = session.approve(a, "override");
+      if (!approvedA || !approvedB || !approvedC || !tileC) throw new Error("Missing approval");
+      const queue = () => session.approvals().map((approval) => approval.id);
+      const original = queue();
+      session.open(second.id);
+      session.skip();
+      const skipped = queue();
+      session.open(second.id);
+      const revived = session.isApproved(approvedB);
+      session.adjust({ horizontal: 3 });
+      session.open(first.id);
+      session.undo();
+      const edited = queue();
+      const untouched = session.isApproved(approvedC) && session.approvals()[0] === approvedC;
+      session.open();
+      session.edit("Child");
+      const changed = queue();
+      const framing = session.snapshot().items[1];
+      const released = tileC.width;
+      session.remove(third.id);
+      const stale = await session.withOriginal(c, () => true);
+      session.reset();
+      return {
+        wrong,
+        original,
+        skipped,
+        revived,
+        edited,
+        untouched,
+        changed,
+        released,
+        stale,
+        framing: framing && !framing.loading && framing.review?.framing.horizontal,
+        previews: [first.preview.width, second.preview.width, third.preview.width],
+      };
+    },
+    [...png(1, 500, 500).buffer],
+  );
+  expect(results).toEqual({
+    wrong: undefined,
+    original: [1, 2, 3],
+    skipped: [1, 3],
+    revived: false,
+    edited: [3],
+    untouched: true,
+    changed: [],
+    framing: 3,
+    released: 0,
+    stale: undefined,
+    previews: [0, 0, 0],
+  });
+});
+
 test("late renders and transparent originals cannot supply pixels or approval", async ({
   page,
 }) => {

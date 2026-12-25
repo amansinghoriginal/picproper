@@ -19,16 +19,20 @@ export function Align({
   session,
   pending,
   onReview,
+  onSkip,
 }: {
   photo: Photo;
   session: PhotoSession;
   pending: boolean;
   onReview: () => void;
+  onSkip?: () => void;
 }) {
   const { alignment, width, height } = photo;
   const { marks, state } = alignment;
   const count = order.filter((name) => marks[name]).length;
-  const [selected, setSelected] = useState<Mark>(photo.previous?.selected ?? order[0]);
+  const [selected, setSelected] = useState<Mark>(
+    () => order.find((name) => !marks[name]) ?? photo.previous?.selected ?? order[0],
+  );
   const [cursor, setCursor] = useState<Point>();
   const [view, setView] = useState(fitView);
   const board = useRef<HTMLButtonElement>(null);
@@ -40,6 +44,7 @@ export function Align({
 
   useLayoutEffect(() => {
     board.current?.focus();
+    window.scrollTo(0, 0);
   }, []);
 
   function select(name: Mark, point?: Point) {
@@ -183,6 +188,11 @@ export function Align({
         >
           {state === "confirmed" ? "Back to review" : "Confirm four points"}
         </button>
+        {onSkip && (
+          <button type="button" className="secondary" onClick={onSkip}>
+            Skip photo
+          </button>
+        )}
         <details>
           <summary>Where to mark and how to adjust</summary>
           <p>

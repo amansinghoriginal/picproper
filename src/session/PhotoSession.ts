@@ -31,6 +31,8 @@ export interface Revision {
 }
 
 export interface Photo extends Revision {
+  readonly loading?: false;
+  readonly skipped: boolean;
   readonly width: number;
   readonly height: number;
   readonly preview: HTMLCanvasElement;
@@ -39,18 +41,65 @@ export interface Photo extends Revision {
   readonly review?: Review;
 }
 
+export type Item = Photo | { readonly id: number; readonly loading: true };
+
 interface State {
   readonly age: Age;
+  readonly items: readonly Item[];
   readonly photo?: Photo;
   readonly pending: boolean;
   readonly error?: string;
+  readonly notices: readonly string[];
+}
+
+const empty: State = Object.freeze({
+  age: "Adult",
+  items: Object.freeze([]),
+  pending: false,
+  notices: Object.freeze([]),
+});
+
+function revised(
+  photo: Photo,
+  age: Age,
+  marks: Partial<SavedMarks>,
+  previous?: Photo["previous"],
+): Photo {
+  return {
+    ...photo,
+    revision: photo.revision + 1,
+    alignment: align(photo, age, marks),
+    previous,
+    review: undefined,
+  };
+}
+
+function changeGuidance(item: Item, age: Age): Item {
+  if (item.loading) return item;
+  const next = revised(item, age, item.alignment.marks, item.previous);
+  if (!item.review || next.alignment.state !== "ready") return next;
+  const confirmed: Photo = { ...next, alignment: { ...next.alignment, state: "confirmed" } };
+  return { ...confirmed, review: startReview(confirmed, age, item.review.framing) };
+}
+
+function freezeItem(item: Item) {
+  if (Object.isFrozen(item)) return;
+  if (!item.loading) {
+    Object.freeze(item.alignment.marks);
+    Object.freeze(item.alignment);
+    if (item.previous) Object.freeze(item.previous);
+    if (item.review) Object.freeze(item.review);
+  }
+  Object.freeze(item);
 }
 
 export class PhotoSession {
-  #state: State = Object.freeze({ age: "Adult", pending: false });
+  #state = empty;
   #listeners = new Set<() => void>();
-  #source?: PhotoSource;
-  #active?: ImageBitmap;
+  #sources = new Map<number, PhotoSource>();
+  #imports = new Map<number, Blob>();
+  #replacement?: number;
+  #active?: { id: number; image: ImageBitmap };
   #selection = 0;
   #idle = Promise.resolve();
 
@@ -61,60 +110,102 @@ export class PhotoSession {
     return () => this.#listeners.delete(listener);
   };
 
-  #update(state: State) {
-    // Marks are shared by later revisions and undo. Keep the preview canvas releasable.
-    const { photo } = state;
-    const canvas = this.#state.photo?.review?.pixels?.canvas;
-    if (canvas && canvas !== photo?.review?.pixels?.canvas) canvas.width = canvas.height = 0;
-    if (photo) {
-      Object.freeze(photo.alignment.marks);
-      Object.freeze(photo.alignment);
-      if (photo.previous) Object.freeze(photo.previous);
-      if (photo.review) Object.freeze(photo.review);
-      Object.freeze(photo);
+  #releaseObsolete(items: readonly Item[]) {
+    for (const old of this.#state.items) {
+      const next = items.find((item) => item.id === old.id);
+      if (old === next) continue;
+      if (!next) {
+        this.#imports.delete(old.id);
+        this.#sources.delete(old.id);
+        if (this.#active?.id === old.id) this.#active.image.close();
+        if (!old.loading) old.preview.width = old.preview.height = 0;
+      }
+      const canvas = !old.loading && old.review?.pixels?.canvas;
+      if (canvas && (next?.loading || next?.review?.pixels?.canvas !== canvas)) {
+        canvas.width = canvas.height = 0;
+      }
     }
+  }
+
+  #update(changes: Partial<State>) {
+    const state = { ...this.#state, ...changes };
+    if (changes.items) {
+      this.#releaseObsolete(state.items);
+      state.items.forEach(freezeItem);
+      Object.freeze(state.items);
+      state.photo = state.items.find(
+        (item): item is Photo => !item.loading && item.id === state.photo?.id,
+      );
+    }
+    Object.freeze(state.notices);
+    const { photo } = state;
+    const review = photo?.review;
+    const changed = review !== this.#state.photo?.review;
     this.#state = Object.freeze(state);
+    // Guidance can invalidate a whole batch. Only render the open crop.
+    if (changed && photo && review?.crop.ok && !review.pixels && !review.error) {
+      void this.#render(photo, review);
+    }
     for (const listener of this.#listeners) listener();
+  }
+
+  #replace(photo: Photo, changes?: Pick<State, "photo">) {
+    const items = this.#state.items.map((item) => (item.id === photo.id ? photo : item));
+    this.#update({ items, ...changes });
   }
 
   isCurrent({ id, revision }: Revision) {
     return this.#state.photo?.id === id && this.#state.photo.revision === revision;
   }
 
-  #revise(age: Age, marks: Partial<SavedMarks>, previous?: Photo["previous"]) {
-    const { photo } = this.#state;
-    this.#update({
-      ...this.#state,
-      age,
-      photo: photo && {
+  open(id?: number) {
+    if (this.#state.pending) return;
+    const item = this.#state.items.find((entry) => entry.id === id);
+    if (item?.loading || (id !== undefined && !item)) return;
+    if (item?.skipped) {
+      const photo = { ...item, skipped: false };
+      this.#replace(photo, { photo });
+    } else {
+      this.#update({ photo: item, error: undefined });
+    }
+  }
+
+  next() {
+    const { items, photo } = this.#state;
+    const index = photo ? items.indexOf(photo) : -1;
+    const candidates = photo ? [...items.slice(index + 1), ...items.slice(0, index)] : items;
+    return candidates.find(
+      (item): item is Photo => !item.loading && !item.skipped && !item.review?.approval,
+    );
+  }
+
+  skip() {
+    const { photo, pending } = this.#state;
+    if (!photo || pending) return;
+    this.#replace(
+      {
         ...photo,
         revision: photo.revision + 1,
-        alignment: align(photo, age, marks),
-        previous,
-        review: undefined,
+        skipped: true,
+        review: photo.review && { ...photo.review, approval: undefined },
       },
-    });
+      { photo: this.next() },
+    );
+  }
+
+  remove(id: number) {
+    const items = this.#state.items.filter((item) => item.id !== id);
+    if (items.length === this.#state.items.length) return;
+    if (!items.length) this.reset();
+    else this.#update({ items });
   }
 
   edit(age?: Age) {
-    const { photo } = this.#state;
+    const { photo, items } = this.#state;
     if (age === this.#state.age) return;
-    if (age && photo?.review && photo.alignment.state === "confirmed") {
-      const alignment = align(photo, age, photo.alignment.marks);
-      if (alignment.state === "ready") {
-        this.#review(
-          {
-            ...photo,
-            revision: photo.revision + 1,
-            alignment: { ...alignment, state: "confirmed" },
-          },
-          age,
-          photo.review.framing,
-        );
-        return;
-      }
-    }
-    this.#revise(age ?? this.#state.age, photo?.alignment.marks ?? {}, photo?.previous);
+    if (age) this.#update({ age, items: items.map((item) => changeGuidance(item, age)) });
+    else if (photo)
+      this.#replace(revised(photo, this.#state.age, photo.alignment.marks, photo.previous));
   }
 
   place(mark: Mark, { x, y }: Point) {
@@ -124,20 +215,20 @@ export class PhotoSession {
     const last = marks[mark];
     if (last?.x === x && last.y === y) return;
     const point = Object.freeze({ x, y });
-    this.#revise(age, { ...marks, [mark]: point }, { marks, selected: mark });
+    this.#replace(revised(photo, age, { ...marks, [mark]: point }, { marks, selected: mark }));
   }
 
   undo() {
     const { photo, age } = this.#state;
     if (!photo?.previous) return;
-    this.#revise(age, photo.previous.marks);
+    this.#replace(revised(photo, age, photo.previous.marks));
     return photo.previous.selected;
   }
 
   resetMarks(selected: Mark) {
     const { photo, age } = this.#state;
     if (!photo) return;
-    this.#revise(age, {}, { marks: photo.alignment.marks, selected });
+    this.#replace(revised(photo, age, {}, { marks: photo.alignment.marks, selected }));
   }
 
   confirmMarks() {
@@ -164,20 +255,17 @@ export class PhotoSession {
   }
 
   #review(photo: Photo, age: Age, framing: Framing) {
-    const review = startReview(photo, age, framing);
-    const next = { ...photo, review };
-    this.#update({ ...this.#state, age, photo: next });
-    if (review.crop.ok) void this.#render(next, review);
+    this.#replace({ ...photo, review: startReview(photo, age, framing) });
   }
 
   async #render(photo: Photo, review: Review) {
     let result: Review;
     try {
       const tile = await this.withOriginal(photo, (image) => renderTile(image, review.crop));
-      if (!tile || !this.isCurrent(photo)) return;
+      if (!tile || this.#state.photo?.review !== review) return;
       result = { ...review, pixels: display(tile) };
     } catch (error) {
-      if (!this.isCurrent(photo)) return;
+      if (this.#state.photo?.review !== review) return;
       result = {
         ...review,
         error:
@@ -186,7 +274,7 @@ export class PhotoSession {
             : "Couldn’t show the crop. Try again or choose another photo.",
       };
     }
-    this.#update({ ...this.#state, photo: { ...photo, review: result } });
+    this.#replace({ ...photo, review: result });
   }
 
   approve(version: Revision, decision: "use" | "override") {
@@ -195,6 +283,7 @@ export class PhotoSession {
     if (
       !photo ||
       pending ||
+      photo.skipped ||
       !this.isCurrent(version) ||
       photo.alignment.state !== "confirmed" ||
       !review?.crop.ok ||
@@ -211,18 +300,31 @@ export class PhotoSession {
       override,
       tile: review.pixels.tile,
     });
-    this.#update({ ...this.#state, photo: { ...photo, review: { ...review, approval } } });
+    this.#replace({ ...photo, review: { ...review, approval } });
     return approval;
   }
 
   isApproved(approval: Approval) {
-    const { pending, photo, age } = this.#state;
+    const { pending, items, age } = this.#state;
     return (
       !pending &&
-      this.isCurrent(approval) &&
       approval.age === age &&
-      photo?.review?.approval === approval
+      items.some(
+        (item) =>
+          !item.loading &&
+          !item.skipped &&
+          item.review?.approval === approval &&
+          item.id === approval.id &&
+          item.revision === approval.revision,
+      )
     );
+  }
+
+  approvals() {
+    return this.#state.items.flatMap((item) => {
+      const approval = !item.loading && item.review?.approval;
+      return approval && this.isApproved(approval) ? [approval] : [];
+    });
   }
 
   // Serialize full-size decodes, including replacements, even after a failed operation.
@@ -236,84 +338,113 @@ export class PhotoSession {
   }
 
   select(file: Blob) {
+    if (this.#state.items.length > 1 || this.#state.items[0]?.loading) return;
+    if (this.#replacement) this.#imports.delete(this.#replacement);
+    const id = this.#reserve(file);
+    this.#replacement = id;
+    this.#update({ pending: true, error: undefined, notices: [] });
+    return this.#load(id);
+  }
+
+  add(files: readonly Blob[], limit: 6 | 12) {
+    if (!files.length) return;
+    if (this.#state.pending) this.cancel();
+    const { items } = this.#state;
+    const room = Math.max(0, limit - items.length);
+    const additions = files.slice(0, room).map((file) => ({
+      id: this.#reserve(file),
+      loading: true as const,
+    }));
+    const notices =
+      files.length > room
+        ? [
+            room
+              ? `Only the first ${room} of ${files.length} files fit the ${limit}-photo limit. The rest weren’t added.`
+              : `No files added. The ${limit}-photo limit was already reached.`,
+          ]
+        : [];
+    this.#update({ items: [...items, ...additions], photo: undefined, notices, error: undefined });
+    return Promise.all(additions.map(({ id }, index) => this.#load(id, index + 1)));
+  }
+
+  #reserve(file: Blob) {
     const id = ++this.#selection;
-    this.#update({ ...this.#state, pending: true, error: undefined });
+    // Queued jobs hold IDs, not filenames or references to removed files.
+    this.#imports.set(id, file.slice(0, file.size, file.type));
+    return id;
+  }
+
+  #load(id: number, position?: number) {
     return this.#run(async () => {
-      if (id !== this.#selection) return;
+      const file = this.#imports.get(id);
+      if (!file) return;
       try {
         const source = await readPhoto(file);
-        if (id !== this.#selection) return;
+        if (!this.#imports.has(id)) return;
         const image = await decodePhoto(source);
         try {
-          if (id !== this.#selection) return;
-          const preview = makePreview(image);
-          this.#clear();
-          this.#source = source;
-          this.#update({
-            age: this.#state.age,
-            photo: {
-              id,
-              revision: 0,
-              width: image.width,
-              height: image.height,
-              preview,
-              alignment: { state: "placing", marks: {} },
-            },
-            pending: false,
-          });
+          if (!this.#imports.has(id)) return;
+          const photo: Photo = {
+            id,
+            revision: 0,
+            skipped: false,
+            width: image.width,
+            height: image.height,
+            preview: makePreview(image),
+            alignment: { state: "placing", marks: {} },
+          };
+          this.#sources.set(id, source);
+          if (position) this.#replace(photo);
+          else this.#update({ items: [photo], photo, pending: false });
         } finally {
           image.close();
         }
       } catch (error) {
-        if (id !== this.#selection) return;
-        this.#update({
-          ...this.#state,
-          pending: false,
-          error:
-            error instanceof PhotoError
-              ? error.message
-              : "Can’t show that photo. Try a smaller copy.",
-        });
+        if (!this.#imports.has(id)) return;
+        const message =
+          error instanceof PhotoError
+            ? error.message
+            : "Can’t show that photo. Try a smaller copy.";
+        if (position) {
+          this.#update({
+            items: this.#state.items.filter((item) => item.id !== id),
+            notices: [...this.#state.notices, `File ${position}: ${message}`],
+          });
+        } else this.#update({ pending: false, error: message });
+      } finally {
+        this.#imports.delete(id);
+        if (id === this.#replacement) this.#replacement = undefined;
       }
     });
   }
 
   withOriginal<T>(version: Revision, use: (image: ImageBitmap) => T) {
     return this.#run(async () => {
-      if (!this.#source || !this.isCurrent(version)) return;
+      const source = this.#sources.get(version.id);
+      if (!source || !this.isCurrent(version)) return;
       try {
-        this.#active = await decodePhoto(this.#source);
+        this.#active = { id: version.id, image: await decodePhoto(source) };
         if (!this.isCurrent(version)) return;
-        const result = await use(this.#active);
+        const result = await use(this.#active.image);
         if (this.isCurrent(version)) return result;
       } catch (error) {
         if (this.isCurrent(version)) throw error;
       } finally {
-        this.#active?.close();
+        this.#active?.image.close();
         this.#active = undefined;
       }
     });
   }
 
   cancel() {
-    this.#selection++;
-    this.#update({ ...this.#state, pending: false, error: undefined });
-  }
-
-  #clear() {
-    this.#source = undefined;
-    this.#active?.close();
-    this.#active = undefined;
-    const canvas = this.#state.photo?.preview;
-    if (canvas) {
-      canvas.width = 0;
-      canvas.height = 0;
-    }
+    if (this.#replacement) this.#imports.delete(this.#replacement);
+    this.#replacement = undefined;
+    this.#update({ pending: false, error: undefined });
   }
 
   reset() {
-    this.#selection++;
-    this.#clear();
-    this.#update({ age: "Adult", pending: false });
+    this.#imports.clear();
+    this.#replacement = undefined;
+    this.#update({ ...empty, photo: undefined, error: undefined });
   }
 }

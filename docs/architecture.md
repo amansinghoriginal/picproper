@@ -16,13 +16,15 @@ Decode JPEG, PNG and browser-supported HEIC/HEIF. Suggest local conversion for u
 
 Bind suggestions, previews and approvals to the photo and edit revision. Ignore late results for changed photos. Never overwrite a manual correction. Recheck the current revision before export.
 
-## Single-photo session
+## Photo session
 
 The [importer](../src/core/photo.ts) checks JPEG and still PNG bytes and dimensions before decoding. The [import limits](../README.md#run-locally) bound memory while accommodating common phone images. Some browsers return blank pixels on corrupt input, so reject empty JPEG scans and [check PNG](../src/core/png.ts) critical checksums, decompressed row lengths and filters, including interlaced passes.
 
 Keep the original encoded bytes in memory without the filename. The same decode path provides upright preview and full-size reads. JPEG uses `createImageBitmap` with `from-image` on the primary still only, excluding any appended gain map from the decoder input. PNG orientation support varies across browsers, so read the primary EXIF orientation, omit that chunk only from the temporary decoder input and [apply the pixel transform](../src/core/orientation.ts) once. Do not apply another orientation transform.
 
-Use [PhotoSession](../src/session/PhotoSession.ts) for one selection at a time. `snapshot().photo` contains a session-local `id`, `revision`, upright source `width` and `height` and a borrowed preview canvas (long edge at most 1,280 pixels). Map each axis independently to account for rounding. Use `place()` to change marks, `adjust()` to reset framing, `adjust(changes)` for manual framing and `edit(age)` to change guidance. Inspection is local UI state. Keep the original revision with asynchronous work and check `isCurrent(version)` before applying it.
+Use [PhotoSession](../src/session/PhotoSession.ts) for one age group. `select(file)` opens or replaces a single photo. `add(files, limit)` reserves slots in picker order, counting loading photos toward the limit. `snapshot().items` holds loading slots and ready photos by session-local ID. Use `remove(id)` to release an item or cancel its import, `open(id)` to revisit it and `open()` to return to the gallery. `skip()` drops approval and advances without discarding marks or framing.
+
+`snapshot().photo` is the open photo, with `id`, `revision`, upright source `width` and `height` and a borrowed preview canvas (long edge at most 1,280 pixels). Map each axis independently to account for rounding. Use `place()` to change marks, `adjust()` to reset framing, `adjust(changes)` for manual framing and `edit(age)` to change guidance for the whole batch. Inspection is local UI state. Keep the original revision with asynchronous work and check `isCurrent(version)` before applying it to the open photo.
 
 `withOriginal(version, use)` serializes fresh full-size reads and closes the borrowed upright bitmap after the callback. Return derived results, never the bitmap itself. Obsolete reads resolve to `undefined`; handle current decode failures instead of falling back to preview pixels. Only a successful replacement releases the prior photo. `cancel()` abandons pending selection, while `reset()` releases the session, including on page exit. Import and editing do not create photo URLs.
 
@@ -46,7 +48,7 @@ Use `putImageData` to display the clean 600 × 600 tile. Keep overlays separate.
 
 `confirmMarks()` starts [review](../src/session/Review.ts) from the automatic fit. Apply pan in tile pixels, zoom as a percentage and rotation in degrees relative to that fit. Recheck each adjustment against the source points. Changing guidance preserves the framing but reruns checks. A point edit requires fresh confirmation. Any of these changes discards the displayed tile and approval, even if the next edit restores the same framing.
 
-`session.approve(photo, "use")` requires confirmed points, valid geometry, rendered pixels and no warnings. `"override"` is only for an informed choice about suitability warnings. Read `session.snapshot().photo?.review?.approval` for the exact approved `tile`. Treat this borrowed `ImageData` as read-only. Recheck `session.isApproved(approval)` after every asynchronous step and immediately before saving. It checks identity, revision, guidance and pending replacements. Approval never replaces independent verification of the encoded output.
+`session.approve(photo, "use")` requires confirmed points, valid geometry, rendered pixels and no warnings. `"override"` is only for an informed choice about suitability warnings. Read `session.snapshot().photo?.review?.approval` for the open photo or `session.approvals()` for all current selections in import order, excluding skipped photos. Treat each approved `tile` as borrowed, read-only `ImageData`. Recheck `session.isApproved(approval)` after every asynchronous step and immediately before saving. It checks identity, revision, guidance and pending replacements even when another photo is open. Approval never replaces independent verification of the encoded output.
 
 ## Verified PNGs
 
