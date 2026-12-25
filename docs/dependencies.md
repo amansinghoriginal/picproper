@@ -1,4 +1,4 @@
-# Welcome screen dependencies
+# Application dependencies
 
 ## Shipped in `dist/`
 
@@ -8,7 +8,7 @@ The single script needs no module-preload polyfill. Rolldown still emits a small
 
 The logo, icons and synthetic portraits are original project artwork. The [install manifest](../public/manifest.webmanifest) uses 192 and 512 pixel PNGs rendered from [the project mark](../src/ui/mark.svg) on square browser canvases. Text uses system fonts. All [startup and offline assets](architecture.md#offline-reopening) are local; following the GitHub link is a user-initiated navigation. There are no remote assets, model files or telemetry services.
 
-The [local landmark preparation experiment](models.md) has a separate asset and rights inventory. It is not part of `npm ci`, the app build or the manual workflow.
+The [local landmark models](models.md) have a separate asset and rights inventory. They are not part of `npm ci`, `npm run build` or the manual workflow.
 
 ### Practice portraits
 
@@ -17,6 +17,12 @@ The three Adult, three Child and three Baby drawings in [Portrait.tsx](../src/ui
 To reproduce a set, pick an age and choose **Try 3 samples**. The same paths used for the welcome illustration are drawn with `Path2D` on a 400-unit square, scaled to 1000 × 1000 pixels. The head centers are at 50%, 44% and 55% of the width. The browser generates the PNGs locally; antialiasing and compressed bytes can vary. These are placement exercises, not evidence of photo suitability or detection accuracy.
 
 Only this bounded drawing canvas uses `toDataURL`, because idle-scheduled `toBlob` can stall for several seconds in Chromium. Decode the string directly into PNG bytes in memory, never pass it to a URL consumer and never put personal pixels on this canvas. The ordinary import and verified print paths handle the resulting Blobs.
+
+## Alpha-only additions
+
+`dist-alpha/` adds two translated Google MediaPipe models (Apache-2.0), the plain SIMD ONNX Runtime Web 1.31.1 WASM and `landmarks.js`, which bundles the verified WASM-only module and its transformed loader. Preserve the [actual component notices and corresponding source](runtime-sources.md#public-alpha-preparation), not just Microsoft's MIT license. The build embeds the alpha notice block with the existing notices for offline use. No CDN, npm runtime dependency, reference interpreter, source archive or generated model checkout belongs on the site.
+
+The [source preparation tools](../tools/models/alpha.py) use Python's standard library, the existing Vite worker recipe and public upstream sources checked against pins. GitHub CLI can supply the previously verified build inventories; no repository access is needed in the editor. The [internal review ZIP](runtime-sources.md#internal-candidate-source-kit) is not the model source supplement. Verify the complete release and its source availability before distribution.
 
 ## Build and verification only
 
