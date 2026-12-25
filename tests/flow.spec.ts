@@ -38,6 +38,62 @@ async function download(page: Page, name: string) {
   return jpeg ? readPrintJpeg(bytes, 600, 600) : readPrintPng(bytes, 1800, 1200);
 }
 
+test("phone controls reflow at 200% text without clipping labels or scrolling sideways", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(root);
+  await expect(button(page, "Choose a photo")).toBeEnabled();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const fits = async () => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  };
+  await fits();
+  await picker(page).setInputFiles(png(1, 1000, 1000));
+  await expect(button(page, "Place left eye")).toBeFocused();
+  await fits();
+  const controls = page.locator("header button, .tools button, .points button");
+  await expect(controls).toHaveCount(10);
+  expect(
+    await controls.evaluateAll((nodes) =>
+      nodes.flatMap((node) => {
+        const box = node.getBoundingClientRect();
+        const text = document.createRange();
+        for (const child of node.childNodes) {
+          if (child.nodeType !== Node.TEXT_NODE) continue;
+          text.selectNodeContents(child);
+          for (const line of text.getClientRects()) {
+            if (
+              line.left < box.left - 1 ||
+              line.right > box.right + 1 ||
+              box.left < 0 ||
+              box.right > innerWidth
+            )
+              return [child.textContent];
+          }
+        }
+        return [];
+      }),
+    ),
+  ).toEqual([]);
+  await alignSquareChart(page);
+  await button(page, "Adjust framing").tap();
+  await expect(page.getByRole("slider", { name: "Zoom" })).toBeVisible();
+  await button(page, "Zoom in").tap();
+  await expect(page.getByText("101%")).toBeVisible();
+  await fits();
+  await button(page, "Use this photo").tap();
+  await expect(button(page, "Save PNG")).toBeEnabled();
+  await page.getByText("Print copies").tap();
+  await fits();
+  await button(page, "Add or manage photos").tap();
+  await picker(page).setInputFiles(png());
+  await expect(page.getByRole("listitem").locator("canvas")).toHaveCount(2);
+  await fits();
+});
+
 function tile(sheet: Buffer, x: number) {
   const rgb = Buffer.alloc(600 * 600 * 3);
   for (let y = 0; y < 600; y++) {

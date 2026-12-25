@@ -71,7 +71,7 @@
 
 .review-tools {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
@@ -211,5 +211,27 @@
 
   .adjustment {
     grid-template-columns: minmax(5rem, 24%) 44px minmax(0, 1fr) 44px;
+  }
+}
+
+@container (width < 17rem) {
+  .adjustment {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+
+  .adjustment label {
+    grid-column: 1 / -1;
+  }
+
+  .adjustment button {
+    padding-inline: 0;
+  }
+
+  .measurements dl {
+    grid-template-columns: 1fr;
+  }
+
+  .measurements dd {
+    text-align: left;
   }
 }

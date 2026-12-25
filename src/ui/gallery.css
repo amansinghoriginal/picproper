@@ -11,7 +11,7 @@
 }
 
 main.editing.photos {
-  grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr);
+  grid-template-columns: minmax(0, 1.65fr) minmax(min(17rem, 45%), 1fr);
 }
 
 .photos .add {
@@ -28,7 +28,7 @@ main.editing.photos {
 
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
   gap: 1rem;
   padding: 0;
   margin: 0;
@@ -106,9 +106,9 @@ main.editing.photos {
 }
 
 .gallery .remove .icon {
-  width: 1.875rem;
-  height: 1.875rem;
-  padding: 0.3125rem;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
   background: white;
   border-radius: 50%;
   box-shadow: 0 2px 6px #18223c33;
