@@ -21,6 +21,7 @@ Passport Exports/
 *.log
 
 # Dependencies, builds and browser test artifacts
+.models/
 node_modules/
 dist/
 .vite/
