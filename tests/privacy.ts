@@ -138,10 +138,14 @@ export async function openPrivate(context: BrowserContext, url: string, offline 
 
   await start();
 
-  async function close() {
-    // Browser teardown can drop CSP events. Exercise exit handlers once while
-    // the document is still observable, then actually leave the app.
+  // Browser teardown can drop CSP events. Exercise these handlers separately:
+  // the synthetic event resets the session and must not precede a real exit.
+  async function simulatePagehide() {
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+    await check();
+  }
+
+  async function close() {
     await check();
     leaving = true;
     await page.goto("about:blank");
@@ -153,5 +157,5 @@ export async function openPrivate(context: BrowserContext, url: string, offline 
     assertClean();
   }
 
-  return { page, check, close };
+  return { page, check, simulatePagehide, close };
 }

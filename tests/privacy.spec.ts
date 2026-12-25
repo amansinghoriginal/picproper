@@ -8,6 +8,17 @@ test.use({ trace: "off", video: "off", screenshot: "off" });
 async function select(page: Page) {
   await page.locator("input[type=file]").setInputFiles(png());
   await expect(page.getByRole("button", { name: /start over/i })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+}
+
+function selectedChart(page: Page) {
+  return page.evaluateHandle(() => {
+    const chart = [...document.querySelectorAll("canvas")].find(
+      (canvas) => canvas.width === 96 && canvas.height === 64,
+    );
+    if (!chart) throw new Error("Missing synthetic photo");
+    return chart;
+  });
 }
 
 async function reset(page: Page) {
@@ -15,6 +26,29 @@ async function reset(page: Page) {
   await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
   await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
+}
+
+async function failNativeDecode(page: Page) {
+  const previous = await selectedChart(page);
+  // Let validation see a valid PNG. Only the next native decode gets empty bytes.
+  const probe = await page.evaluateHandle(() => {
+    const decode = window.createImageBitmap;
+    const result = { rejected: false };
+    window.createImageBitmap = async () => {
+      window.createImageBitmap = decode;
+      try {
+        return await window.createImageBitmap(new Blob([], { type: "image/png" }));
+      } catch (error) {
+        result.rejected = error instanceof DOMException && error.name === "InvalidStateError";
+        throw error;
+      }
+    };
+    return result;
+  });
+  await page.locator("input[type=file]").setInputFiles(png(1, 128, 96));
+  await expect(page.getByRole("alert")).toContainText("fresh copy");
+  expect(await probe.jsonValue()).toEqual({ rejected: true });
+  expect(await previous.evaluate((canvas) => canvas.isConnected && canvas.width === 96)).toBe(true);
 }
 
 test("rejects a lookalike startup file before it can load", async ({ context }) => {
@@ -43,13 +77,25 @@ test("rejects a request even when the browser blocks it", async ({ context }) =>
 });
 
 test("rejects an attempted exit beacon", async ({ context }) => {
-  const { page, close } = await openPrivate(context, root);
+  const { page, simulatePagehide } = await openPrivate(context, root);
   await select(page);
   await reset(page);
   await page.evaluate(() => {
     window.addEventListener("pagehide", () => navigator.sendBeacon("./privacy-control"));
   });
-  await expect(close()).rejects.toThrow("policy violation");
+  await expect(simulatePagehide()).rejects.toThrow("policy violation");
+});
+
+test("rejects a photo-dependent write during real navigation", async ({ context }) => {
+  const { page, close } = await openPrivate(context, root);
+  await select(page);
+  const chart = await selectedChart(page);
+  await chart.evaluate((canvas, tag) => {
+    window.addEventListener("beforeunload", () => {
+      if (canvas.width && canvas.height) sessionStorage.photo = tag;
+    });
+  }, marker);
+  await expect(close()).rejects.toThrow("session storage");
 });
 
 test("rejects a storage write even if it is immediately cleared", async ({ context }) => {
@@ -124,16 +170,24 @@ test("connected and disconnected production sessions stay private through exit",
         await expect(page.getByRole("alert")).toContainText("fresh copy");
         await expect(page.getByRole("button", { name: /start over/i })).toBeVisible();
         await check();
+        await select(page);
+        await failNativeDecode(page);
+        await check();
         return session;
       }),
     );
     await setTimeout(61_000);
-    for (const { page, check, close } of sessions) {
+    for (const { page, check, simulatePagehide, close } of sessions) {
       await check();
       await reset(page);
       await check();
       await select(page);
       await check();
+      const chart = await selectedChart(page);
+      await simulatePagehide();
+      expect(await chart.evaluate((canvas) => [canvas.width, canvas.height])).toEqual([0, 0]);
+      await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+      await select(page);
       await close();
     }
   } finally {
