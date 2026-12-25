@@ -5,6 +5,14 @@ import type { BrowserContext } from "@playwright/test";
 import { observePrivacy } from "./observePrivacy";
 import { current } from "./staticFiles";
 
+export function connectionAttempts(context: BrowserContext) {
+  const attempts: string[] = [];
+  context.on("console", (message) => {
+    if (message.text() === "Connection attempt") attempts.push(message.text());
+  });
+  return attempts;
+}
+
 // A real, stoppable host. Serve only the build files, with HTTP caching disabled.
 export async function serveBuild(base: string, observeIn?: BrowserContext) {
   let release = current;
@@ -13,6 +21,11 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
   const observe = observeIn ? `(${observePrivacy})("");` : "";
   await observeIn?.addInitScript(() => {
     if (location.protocol === "about:") return;
+    const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    navigator.serviceWorker.register = (...args) => {
+      if (window.workerAudit?.ready) console.error("Connection attempt");
+      return register(...args);
+    };
     const signals = new BroadcastChannel("worker-privacy");
     signals.onmessage = ({ data }) => {
       // A waiting worker's startup signals can arrive after selection opens.
