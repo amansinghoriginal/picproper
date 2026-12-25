@@ -6,6 +6,11 @@ on:
       - .github/workflows/runtime.yml
       - tools/models/rebuild.py
       - tools/models/test_rebuild.py
+      - tools/models/records.py
+      - tools/models/test_records.py
+      - tools/models/notices.py
+      - tools/models/convert.py
+      - tools/models/bundle.py
       - tools/models/runtime.sha256
       - tools/models/prepare.py
       - tools/models/assets.json
@@ -23,6 +28,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Check inventory and tool selection
-        run: /usr/bin/python3 -B -m unittest discover -s tools/models -p test_rebuild.py
+        run: /usr/bin/python3 -B -m unittest discover -s tools/models
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Verify public model, JS and notice inputs
+        run: npm run models:prepare && npm run models:review
       - name: Compare the plain WASM release and its loader
         run: /usr/bin/python3 -B tools/models/rebuild.py
+      - name: Check source kit and report public inventory
+        run: /usr/bin/python3 -B tools/models/records.py
