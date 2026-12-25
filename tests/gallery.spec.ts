@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { png } from "./charts";
+import { jpegChart, png } from "./charts";
+import { gridChart } from "./gridChart";
+import { readMatchingSheet } from "./phone";
 import { openPrivate, root, subpath } from "./privacy";
 
 test.use({ hasTouch: true });
@@ -122,6 +125,50 @@ async function approve(page: Page) {
   await button(page, "Confirm four points").click();
   await button(page, "Use anyway").click();
 }
+
+test("leaving a stalled sheet preserves the selected phone photo for an offline retry", async ({
+  context,
+}) => {
+  const { page, check, close } = await openPrivate(context, subpath, true);
+  const [worker] = page.workers();
+  if (!worker) throw new Error("Missing compression worker");
+  await worker.evaluate(() => {
+    self.onmessage = () => Reflect.set(self, "stalled", true);
+  });
+  const compatible = { ...(await jpegChart(page))(1), mimeType: "image/heif" };
+  await picker(page).setInputFiles([
+    compatible,
+    { ...compatible, buffer: gridChart.subarray(0, 12) },
+    png(6),
+  ]);
+  await expect(page.getByRole("alert")).toContainText(/File 2:.*high-quality JPEG/);
+  await expect(thumbnails(page)).toHaveCount(2);
+  expect((await picker(page).getAttribute("accept"))?.split(",")).toEqual(
+    expect.arrayContaining(["image/heic", "image/heif", ".heic", ".heif"]),
+  );
+  await check();
+  await button(page, "Continue with photo 1").click();
+  await approve(page);
+  await button(page, "Skip photo").click();
+  await button(page, "Preview photo 1").click();
+  await expect.poll(() => worker.evaluate(() => Reflect.get(self, "stalled"))).toBe(true);
+  await button(page, /All photos/).click();
+  expect(await page.evaluate(() => window.workerAudit)).toMatchObject({
+    stopped: true,
+    replies: 0,
+  });
+  await check();
+  await button(page, "Preview photo 1").click();
+  const downloading = page.waitForEvent("download");
+  await button(page, "Save PNG").click();
+  const download = await downloading;
+  readMatchingSheet(await readFile(await download.path()));
+  await check();
+  await button(page, "Start over").click();
+  await expect(button(page, "Choose a photo")).toBeFocused();
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await close();
+});
 
 test("add to one photo, skip, revisit, auto-advance and save a selected photo", async ({
   context,

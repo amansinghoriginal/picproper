@@ -32,8 +32,8 @@ export function Save({
   useLayoutEffect(() => {
     const canvas = preview.current;
     if (!canvas || retry) return;
-    let active = true;
-    const current = () => active && session.isApproved(approval);
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && session.isApproved(approval);
     setFile(undefined);
     setError(undefined);
     setRequested(false);
@@ -41,7 +41,7 @@ export function Save({
     async function prepare(canvas: HTMLCanvasElement) {
       try {
         if (!current()) return;
-        const png = await encodePng(renderSheet(approval.tile));
+        const png = await encodePng(renderSheet(approval.tile), controller.signal);
         if (!current()) return;
         // Decode the verified bytes directly, without enabling image URLs during editing.
         const image = await createImageBitmap(png);
@@ -68,7 +68,7 @@ export function Save({
     }
     if (!pending) void prepare(canvas);
     return () => {
-      active = false;
+      controller.abort();
       canvas.width = canvas.height = 0;
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = null;

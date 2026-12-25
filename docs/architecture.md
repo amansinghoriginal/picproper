@@ -16,6 +16,18 @@ Decode JPEG, PNG and browser-supported HEIC/HEIF. Suggest local conversion for u
 
 Bind suggestions, previews and approvals to the photo and edit revision. Ignore late results for changed photos. Never overwrite a manual correction. Recheck the current revision before export.
 
+## Phone originals and color
+
+Use [`photoAccept`](../src/core/photo.ts) on file pickers. This is a hint only: a phone can supply a compatible JPEG with a different name or media type. `readPhoto` checks the bytes and keeps a nameless copy, not a reference to a file on disk. `decodePhoto` must also succeed before accepting a replacement.
+
+For [HEVC stills in HEIF](../src/core/heif.ts), check the container, image dimensions and primary item’s properties before native decoding. A grid can describe several small tiles before the full image. Use the browser’s primary still and `from-image` rotation, check the upright dimensions against `ispe` and `irot`, and never rotate again from EXIF. Reject sequences, video tracks and incompatible files. No bundled codec or converter.
+
+Support sRGB and Display P3 matrix ICC display profiles (v2 or v4) with sRGB transfer curves. Limit PNG profiles to 64 KiB inflated and JPEG profiles to one segment. Without ICC, check JPEG EXIF: reject unsupported color spaces and DCF `R03` (Adobe RGB), not an uncalibrated value alone. Treat untagged JPEG/PNG as ordinary SDR.
+
+For HEIF NCLX, accept only the tested full-range matrix 6 with sRGB (1/13), Display P3 (12/13) or unspecified SDR (2/2) primaries and transfer. An incompatible matrix can produce a black frame even when the browser reports success. Reject unsupported profiles, conflicting tags and HDR transfer functions rather than guessing a tone map.
+
+A successful decode does not prove color management. For P3, [check four reference colors](../src/core/color.ts) through the same container, profile signaling, bitmap decoder and sRGB canvas before each read. Draw the still with its profile intact into an 8-bit SDR sRGB surface, combining any PNG rotation with that draw. The export encoder only sees the converted pixels. If the check fails, ask for a high-quality sRGB JPEG made on the device.
+
 ## Photo session
 
 The [importer](../src/core/photo.ts) checks JPEG and still PNG bytes and dimensions before decoding. The [import limits](../README.md#run-locally) bound memory while accommodating common phone images. Some browsers return blank pixels on corrupt input, so reject empty JPEG scans and [check PNG](../src/core/png.ts) critical checksums, decompressed row lengths and filters, including interlaced passes.
@@ -73,13 +85,21 @@ A future visa or Indian OCI application may have different rules by filing count
 3. Cache only an explicit list of versioned static assets. Enable offline use once cached. Activate a complete [release](testing.md#release-process) only between sessions. If an update fails, keep the previous working version. Never force a reload while editing. Release images, object URLs, canvases and worker state on reset.
 4. Save only on request, after [export checks](photo-rules.md). Explain that hosting logs, cloud file providers and tools observing the browser are outside the app's control.
 
-The production build starts with a restrictive Content Security Policy permitting same-origin scripts, styles and images, with connections, workers, forms and other resources blocked. It also asks browsers to disable speculative DNS lookups for links. The [privacy checks](testing.md#privacy-checks) enforce the exact startup file list. After page load and logo initialization, a second policy blocks further resource loads before enabling the file picker. It remains in effect through reset. This is a resource restriction, not a block on explicit navigation such as following the GitHub link. The development server is not the production privacy boundary.
+The [production build](../vite.config.ts) uses cumulative Content Security Policies in the document, without requiring custom hosting headers. The development server is not the privacy boundary.
+
+1. Allow same-origin scripts, styles and images to start the app. Block connections, network worker scripts, forms and other resources. Request no speculative DNS lookups for links. The [privacy checks](testing.md#privacy-checks) enforce the exact startup files at both mounts.
+2. After page load and logo decoding, [block further resource loads](../src/startup.ts) except for local `blob:` workers. Only then start the bundled [PNG compressor](../src/core/compress.ts). A Blob worker inherits the policies in effect at creation, including the ban on connections and even same-origin script imports. A worker loaded from a separate HTTP URL would need its **own** response policy.
+3. Wait for readiness or stop the worker on failure or after three seconds. Revoke the script URL and block new workers before enabling selection. The restrictions remain through reset. They do not block explicit navigation such as following the GitHub link.
+
+Only the checked raster goes to the compressor, not the original file or name. Each job returns compressed rows without retaining session state. The page keeps its own pixel snapshot and performs all [output checks](#verified-pngs). If the worker is unavailable, busy or fails, the same compression code runs on the page for a current sheet only. Leaving or replacing a sheet aborts its job, terminating a busy worker rather than retrying discarded pixels. Page exit also terminates an idle worker. Subsequent exports use the page without restarting the worker or relaxing policy.
 
 Use standalone models rather than the full MediaPipe SDK. The web SDK tested (1.4.0) attempted to send usage metrics even with local assets. Blocking telemetry is not a substitute for removing it. Verify the exact runtime and model files on every upgrade.
 
 ## Publishing
 
 The planned address is `picproper.amantalks.com`. GitHub Pages with a custom subdomain is preferred, subject to verifying network isolation. DNS and deployment are deferred. Keep paths relative so the app also works under `/picproper/`.
+
+Assume no configurable response headers on Pages. If the host blocks Blob workers, keep manual editing and in-page compression. If policy inheritance cannot be demonstrated, ship without workers (`worker-src 'none'` from startup) or use a static host that can enforce the required headers and repeat the checks there. Do not deploy if the page boundary fails. An HTTP service worker for offline reopening cannot rely on document policy: verify its own restrictions, cache and update traffic separately before allowing registration. Likewise, settle any future local model and runtime assets before disabling resource loads; do not fetch them on first use.
 
 Publish only the build output. Generate static Help and Privacy pages from the editor's guidance, readable without JavaScript or model downloads. Keep contributor docs in the repository. Link to `amantalks.com` from About without loading anything from it automatically.
 

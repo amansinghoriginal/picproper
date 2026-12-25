@@ -13,13 +13,17 @@ test("selection waits for local startup and the stricter editing policy", async 
     await gate;
     await route.continue();
   });
-  await page.goto(root, { waitUntil: "domcontentloaded" });
+  const response = await page.goto(root, { waitUntil: "domcontentloaded" });
+  expect(response?.headers()["content-security-policy"]).toBeUndefined();
   const choose = page.getByRole("button", { name: "Choose a photo" });
   await expect(choose).toBeDisabled();
   await expect(page.locator("input[type=file]")).toBeDisabled();
+  await page.locator("input[type=file]").setInputFiles([png(), png(6)]);
+  await expect(page.locator("input[type=file]")).toHaveValue("");
+  await expect(page.getByRole("heading", { name: "Your photos" })).toHaveCount(0);
   // Same-origin connections are blocked from the start, and even local images
   // must be blocked before selection.
-  const blocked = (probe: "connection" | "image") =>
+  const blocked = (probe: "connection" | "image" | "worker" | "blob") =>
     page.evaluate(
       (kind) =>
         new Promise<string>((resolve) => {
@@ -29,14 +33,26 @@ test("selection waits for local startup and the stricter editing policy", async 
             { once: true },
           );
           if (kind === "connection") void fetch("./not-a-startup-connection").catch(() => {});
-          else new Image().src = "./not-a-startup-image";
+          else if (kind === "image") new Image().src = "./not-a-startup-image";
+          else {
+            const blob = URL.createObjectURL(new Blob([""], { type: "text/javascript" }));
+            try {
+              new Worker(kind === "worker" ? "./not-a-startup-worker.js" : blob);
+            } catch {
+              // Some engines throw immediately as well as reporting the violation.
+            } finally {
+              URL.revokeObjectURL(blob);
+            }
+          }
         }),
       probe,
     );
   expect(await blocked("connection")).toBe("connect-src");
+  expect(await blocked("worker")).toBe("worker-src");
   release();
   await expect(choose).toBeEnabled();
   expect(await blocked("image")).toBe("img-src");
+  expect(await blocked("blob")).toBe("worker-src");
 });
 
 test("JPEG and PNG previews honor all eight orientations exactly once", async ({ page }) => {

@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { type BrowserContext, expect, type Page, type Request } from "@playwright/test";
 import { marker } from "./charts";
+import { observePrivacy } from "./observePrivacy";
 
 export const root = "http://127.0.0.1:4173/";
 export const subpath = "http://127.0.0.1:4174/picproper/";
@@ -44,21 +45,36 @@ async function inspect(page: Page, url: string) {
 }
 
 /** Start in a fresh context. Call check after each operation and close before disposal. */
-export async function openPrivate(context: BrowserContext, url: string, offline = false) {
+export async function openPrivate(
+  context: BrowserContext,
+  url: string,
+  offline = false,
+  workerSetup = "",
+) {
   const files = startupFiles(url);
   const missing = new Set<string>();
   const failures = new Set<string>();
   let starting = false;
   let leaving = false;
+  let workerUrl: string | undefined;
+  let blobRequest: string | undefined;
+  // Only WebKit presents the in-memory worker script as an intercepted XHR.
+  const workerBlob = (request: Request) =>
+    context.browser()?.browserType().name() === "webkit" &&
+    request.resourceType() === "xhr" &&
+    request.url().startsWith(`blob:${new URL(url).origin}/`);
   const allowed = (request: Request) =>
     starting &&
     request.method() === "GET" &&
     !request.redirectedFrom() &&
-    files.get(request.url()) === request.resourceType();
+    (files.get(request.url()) === request.resourceType() || workerBlob(request));
 
   context.on("request", (request) => {
-    if (allowed(request)) missing.delete(request.url());
-    else failures.add("unexpected request");
+    if (!allowed(request)) failures.add("unexpected request");
+    else if (workerBlob(request)) {
+      if (blobRequest) failures.add("extra Blob request");
+      blobRequest = request.url();
+    } else missing.delete(request.url());
   });
   context.on("requestfailed", () => failures.add("failed request"));
   context.on("response", (response) => {
@@ -83,32 +99,18 @@ export async function openPrivate(context: BrowserContext, url: string, offline 
     )
       return;
     if (message.text() === "Blocked by CSP") failures.add("policy violation");
+    else if (message.text() === "Connection attempt") failures.add("connection attempt");
     else if (message.text() === "Storage operation") failures.add("storage operation");
     else failures.add("console");
   });
-  await context.addInitScript(() => {
-    if (location.protocol === "about:") return;
-    const report = console.error.bind(console);
-    // A blocked operation need not produce a Playwright request event.
-    document.addEventListener("securitypolicyviolation", () => report("Blocked by CSP"));
-    // Catch short-lived writes between snapshots without preventing the operation.
-    function observe<T extends (...args: never[]) => unknown>(method: T) {
-      return new Proxy(method, {
-        apply(target, receiver, args) {
-          report("Storage operation");
-          return Reflect.apply(target, receiver, args);
-        },
-      });
-    }
-    Storage.prototype.setItem = observe(Storage.prototype.setItem);
-    IDBFactory.prototype.open = observe(IDBFactory.prototype.open);
-    CacheStorage.prototype.open = observe(CacheStorage.prototype.open);
-    if ("getDirectory" in StorageManager.prototype) {
-      StorageManager.prototype.getDirectory = observe(StorageManager.prototype.getDirectory);
-    }
-  });
+  await context.addInitScript(observePrivacy, workerSetup);
 
   const page = await context.newPage();
+  page.on("worker", (worker) => {
+    if (!starting || workerUrl || !worker.url().startsWith(`blob:${new URL(url).origin}/`))
+      failures.add("unexpected worker");
+    workerUrl = worker.url();
+  });
   context.on("page", () => failures.add("extra page"));
   page.on("framenavigated", (frame) => {
     if (frame.url() !== url && !(leaving && frame.url() === "about:blank")) failures.add("URL");
@@ -125,11 +127,17 @@ export async function openPrivate(context: BrowserContext, url: string, offline 
 
   async function start() {
     starting = true;
+    workerUrl = blobRequest = undefined;
     for (const file of files.keys()) missing.add(file);
     await page.goto(url);
     await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
     starting = false;
     if (missing.size) failures.add("missing startup file");
+    if (blobRequest && blobRequest !== workerUrl) failures.add("unexpected Blob request");
+    const audit = await page.evaluate(() => window.workerAudit);
+    if (!workerUrl || !audit?.revoked || (!workerSetup && (!audit.ready || audit.stopped))) {
+      failures.add("worker startup");
+    }
     if (offline) await context.setOffline(true);
     expect(await page.evaluate(() => navigator.onLine)).toBe(!offline);
     await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();

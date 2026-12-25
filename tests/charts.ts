@@ -14,7 +14,7 @@ export function chunk(name: string, data: Buffer) {
   return Buffer.concat([uint32(data.length), body, uint32(crc32(body))]);
 }
 
-function orientationTag(orientation: number, little = true) {
+export function orientationTag(orientation: number, little = true) {
   const bytes = Buffer.alloc(26);
   const tiff = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   tiff.setUint16(0, little ? 0x4949 : 0x4d4d);
@@ -43,6 +43,40 @@ export function png(orientation = 1, width = 96, height = 64, corrupt = false, l
           Buffer.alloc(((3 * width + 1) * height) / 2, row([0, 0, 255], [255, 255, 0])),
         ]),
       );
+  return taggedPng(width, height, pixels, orientation, lateExif);
+}
+
+export function phoneChart() {
+  const size = 1000;
+  const stride = 1 + size * 3;
+  const rows = Buffer.alloc(stride * size, 255);
+  for (let y = 0; y < size; y++) rows[y * stride] = 0;
+  for (const [cx, cy] of [
+    [400, 420],
+    [600, 420],
+    [500, 180],
+    [500, 660],
+  ] as const) {
+    for (let y = -50; y < 50; y++) {
+      for (let x = -50; x < 50; x++) {
+        const radius = Math.hypot(x + 0.5, y + 0.5);
+        if (radius <= 14 || (radius >= 36 && radius <= 50)) {
+          const offset = (cy + y) * stride + 1 + (cx + x) * 3;
+          rows.fill(0, offset, offset + 3);
+        }
+      }
+    }
+  }
+  return taggedPng(size, size, deflateSync(rows), 1, false);
+}
+
+function taggedPng(
+  width: number,
+  height: number,
+  pixels: Buffer,
+  orientation: number,
+  lateExif: boolean,
+) {
   return {
     name: `${marker}.png`,
     mimeType: "image/png",

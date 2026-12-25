@@ -2,13 +2,15 @@
 
 Test the [user journey](product.md) and [privacy boundary](architecture.md), not implementation details. These are planned checks. Do not claim a check passes until it runs against the relevant build.
 
+See [evaluating suggestions and photo checks](evaluation.md) for the small synthetic PR suite, its reference drawings and the separate process for measuring real changes.
+
 ## Every pull request
 
 Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. `npm test` runs the [synthetic geometry tests](../tests/geometry.unit.ts) with Node’s built-in test runner (`npm run test:core`) before the browser suite.
 
 The [welcome checks](../tests/welcome.spec.ts) exercise the production build at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction and reload. The [privacy suite](../tests/privacy.spec.ts) covers startup through shutdown.
 
-The [gallery checks](../tests/gallery.spec.ts) cover the six- and twelve-photo limits at 919 and 920 CSS pixels, a full batch narrowed to phone width, interrupted and failed imports, and the journey from one photo to several selections. They exercise skipping, auto-advance, undo, guidance changes and revisiting a selected sheet under the privacy harness.
+The [gallery checks](../tests/gallery.spec.ts) cover the six- and twelve-photo limits at 919 and 920 CSS pixels, a full batch narrowed to phone width, interrupted and failed imports, and the journey from one photo to several selections. They exercise skipping, auto-advance, undo and guidance changes under the privacy harness. An offline batch includes a compatible JPEG and a malformed phone original, cancels stalled compression by returning to the gallery, then retries and independently checks the downloaded sheet.
 
 The [review checks](../tests/review.spec.ts) clear a synthetic preview before confirmation to verify the original supplies the crop. They cover full-size inspection, optional guides and measurements, an advisory eye position, a low-headroom override, framing errors, unreadable originals and changes requiring a new decision. Session checks also exercise a late render, a transparent source pixel and the identity of the approved tile.
 
@@ -22,17 +24,41 @@ The [photo checks](../tests/photo.spec.ts) exercise startup gating, deliberately
 - Exercise Chromium, WebKit and Firefox with Playwright. Cover single and batch imports, manual fallback, reset, skip, warning overrides, stale approvals, invalid files and downloads. Check keyboard and touch alternatives as well as automated accessibility results.
 - Independently decode PNG and JPEG outputs. Verify [dimensions and guides](photo-rules.md), color, duplicate tiles and absence of optional metadata. Seed inputs with fake private tags. Do not use personal photos in tests, traces or reports.
 
+## Phone originals
+
+Run `npx playwright test tests/phone.spec.ts` after building. These checks measure native support independently, then require either an upright preview and a verified 600 × 600 sRGB PNG or local recovery. They also substitute a decoder that ignores color, simulate a missing HEIC codec offline and reject malformed, oversized, sequence and unknown-color inputs.
+
+The [inline charts](../src/core/colorCharts.ts) and [test grid](../tests/gridChart.ts) are original synthetic data under the project license. Four flat Display P3 quadrants, in reading order, are `(200,100,50)`, `(120,200,80)`, `(60,100,200)` and `(225,190,85)`. Linearize with the sRGB transfer function, convert P3 through D65 XYZ to sRGB, then encode and round: `(215,93,31)`, `(89,203,56)`, `(45,101,207)`, `(232,188,60)`. Allow five levels per channel for lossy encoding and native rounding. A clockwise quarter turn puts the blue patch at top left.
+
+To reproduce the references, expand the quadrants without interpolation to 192 × 128 or 1536 × 1024 for the grid. The original RGB matrix profile uses D50-adapted P3 colorants and ICC type 3 sRGB curves; it can be extracted from the chart’s JPEG `ICC_PROFILE` segment. PNG and JPEG were encoded with Pillow 13.0.0 (JPEG quality 98). For HEIC, set EXIF orientation 6 on the PNG and convert with macOS 27.3 `sips -s format heic -s formatOptions 96 chart.png --out chart.heic`. The NCLX variant replaces the ICC `colr` with full-range 12/13/6, adjusting container lengths and item offsets. No fixture-generation tools are required to build or test.
+
+**Hardware check still required:** On an iPhone, use Safari and Chrome to pick the same non-personal, rotated Display P3 HEIC from both Photos and Files. Record iOS and browser versions, picker route, original versus compatible format supplied, upright corners, exported sRGB swatches and any recovery steps. Compare a malformed copy and an unsupported browser, retry a locally exported high-quality sRGB JPEG and verify the original is unchanged. Record only synthetic evidence. Desktop WebKit is not a substitute.
+
 ## Privacy checks
 
 After [local setup](../README.md#run-locally), run `npm run build` and `npx playwright test tests/privacy.spec.ts tests/photo.spec.ts`. This serves `dist/`, not the development server. Use generated inputs only. Leave traces, screenshots and videos off. Never publish raw logs.
 
-The [harness](../tests/privacy.ts) watches a fresh browser context before navigation. Only GETs for the document, built script, stylesheet and logo at the selected mount are allowed during startup. Check the exact build filenames and resource types, not just the origin or a filename pattern. Once selection is enabled, allow no requests. Observe failures, sockets, policy violations, navigation changes, page errors and console output. Only Firefox’s fixed microtask warning on `DecompressionStream` construction is allowed, matched in full including the local URL.
+The [harness](../tests/privacy.ts) watches a fresh browser context before navigation. Only GETs for the document, built script, stylesheet and logo at the selected mount are allowed over the network during startup. Check the exact build filenames and resource types, not just the origin or a filename pattern. WebKit also reports the local Blob worker as an XHR; match that one URL to the worker actually started. Require readiness and script URL revocation before editing. Once selection is enabled, allow no requests. Observe failures, sockets, policy violations, navigation changes, page errors and console output. Only Firefox’s fixed microtask warning on `DecompressionStream` construction is allowed, matched in full including the local URL.
+
+The [test-only observer](../tests/observePrivacy.ts) runs in the page and before the worker’s first instruction. It signals connection attempts synchronously, including calls the browser denies before any request event. Check actual `securitypolicyviolation` events for a page connection, image, HTTP worker and late Blob worker; check a failed initialization connection and both `fetch` and `importScripts` in the running worker. The controls use synthetic loopback targets, never a production probe. Exercise a stricter host blocking workers, a silent worker and a compression error. Each must leave manual save usable without a retry over the network.
 
 Run the same journey connected and separately disconnected after startup, at `/` and `/picproper/` in Chromium, Firefox and WebKit. Each isolated session selects a PNG with a synthetic filename and metadata marker, tries a corrupt replacement and separately forces the native decoder to reject after validation. Confirm four points, accept warnings, preview the sheet, return to inspect and reframe the crop, then preview and download the revised sheet. The 61-second idle windows overlap. Verify reset and simulated page exit release the tile, sheet and download URL. Select again and use `simulatePagehide()` to verify preview release while policy events are still observable. This clears the photo, so select a fresh one before the real navigation and check for retained state on reopening.
 
 Use `openPrivate(context, url, offline)` in a fresh context, exercise each new screen on its `page`, call `check()` after each step and finish with `close()` before disposing the context. Require empty file inputs, local and session storage, Cache Storage, IndexedDB and cookies. Between snapshots, also flag `setItem`, opening databases or caches and accessing the origin-private file system. Report failure categories, never captured values. The controls must reject an unapproved lookalike asset, a policy-blocked fetch, an exit beacon, a photo-dependent `beforeunload` write, transient URL and storage changes, logging and saved state.
 
-Extend the checks to worker traffic when workers land. Disconnected editing is not offline relaunch: test that separately once caching exists, including interrupted updates and missing models. Never replace an active session.
+Require both sheet preparations to receive actual worker results, the worker to remain available during idle and termination on page exit. Separately stall compression, then reset or simulate page exit. Require termination without a worker reply, page retry or verification decode, followed by a successful new save. These local static-host tests do not verify live hosting or offline relaunch. Repeat them with the real service worker and model runtime when added, including interrupted updates and missing models. Never replace an active session.
+
+## Manual phone check
+
+Use an actual iPhone with Safari and an Android phone with Chrome. The [touch rehearsal](../tests/save.spec.ts) is not device evidence.
+
+1. Run `node tests/phone.ts` in the checkout to create `phone-chart.png`, a four-target chart with synthetic EXIF and comment tags. Copy it and the tested `dist/` unchanged by cable to local, non-synced storage. Set downloads to local storage too. Serve only `dist/` with a trusted on-device static server bound to `127.0.0.1`. Open its loopback URL in the named browser, not a file preview or embedded browser.
+2. Once **Choose a photo** is enabled, stop the server, unplug and enable airplane mode with Wi-Fi off. Keep the tab open. Choose the chart from local files, not a photo library. Record picker or provider limitations separately from app errors.
+3. Tap the center dots in order: left, right, top, bottom. Drag a point to check the magnifier, then select its name and re-tap to correct it. Try zoom and Fit. Check primary actions remain visible and reachable, and use VoiceOver or TalkBack to check names, focus and spoken progress.
+4. **Confirm four points**, inspect the crop at 100%, then **Use this photo** and **Save PNG**. Reopen the actual download offline. Look for all four targets in both copies, cutting guides and a scale line, without editing overlays. Return to the tab, **Remove photo and start over**, then reselect the chart. Expect no marks, undo history, approval or sheet.
+5. Copy the original download back by cable without re-encoding. Run `node tests/phone.ts picproper-4x6.png` with its actual path. Expect `OK`: the [independent reader](../tests/readPrintPng.ts) checks RGB8, 1800 × 1200 pixels, checksums, decoded rows and only IHDR/IDAT/IEND. The [script](../tests/phone.ts) checks for no source marker, identical nonblank 600 × 600 tiles and the 300-pixel line. Check the chart visually too; manual taps vary.
+
+Record model, OS and browser versions, build commit, offline steps, accessibility and file results per device. Share only synthetic findings, not logs or personal files. Leave missing cases open. Link fixes and retest failures before independent review.
 
 ## Major releases and relevant changes
 

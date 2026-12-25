@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { photoAccept } from "../core/photo";
 import { ages, photoTips } from "../profiles/usPassportPrint";
 import { PhotoSession } from "../session/PhotoSession";
+import { enterPrivateMode } from "../startup";
 import { Align } from "./Align";
 import { Gallery } from "./Gallery";
 import mark from "./mark.svg";
@@ -51,13 +53,7 @@ export function Welcome() {
   useEffect(() => {
     async function finishStartup() {
       await logo.current?.decode().catch(() => {});
-      if (import.meta.env.PROD) {
-        // A second policy can only tighten the build's same-origin startup policy.
-        const policy = document.createElement("meta");
-        policy.httpEquiv = "Content-Security-Policy";
-        policy.content = "default-src 'none'; base-uri 'none'; form-action 'none'";
-        document.head.append(policy);
-      }
+      if (import.meta.env.PROD) await enterPrivateMode();
       setReady(true);
     }
     const reset = () => session.reset();
@@ -206,12 +202,13 @@ export function Welcome() {
             ref={picker}
             type="file"
             multiple={!photo}
-            accept="image/jpeg,image/png"
+            accept={photoAccept}
             autoComplete="off"
             aria-label="Photo file"
             onChange={({ currentTarget }) => {
               const files = Array.from(currentTarget.files ?? []);
               currentTarget.value = "";
+              if (!ready || currentTarget.disabled) return;
               if (gallery || files.length > 1) void session.add(files, batchLimit());
               else if (files[0]) void session.select(files[0]);
             }}
@@ -246,7 +243,7 @@ export function Welcome() {
                       : review
                         ? null
                         : "Photo ready"
-                    : `Choose up to ${limit} photos for the same age group.`}
+                    : `Choose up to ${limit} photos for the same age group. JPEG, PNG or supported HEIC/HEIF.`}
               </p>
               {error && <p role="alert">{error}</p>}
             </>

@@ -38,6 +38,15 @@ async function review(page: Page) {
   await expect(page.getByRole("button", { name: "Use anyway" })).toBeVisible();
 }
 
+async function saveManually(page: Page) {
+  await select(page);
+  await review(page);
+  await page.getByRole("button", { name: "Use anyway" }).click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save PNG" }).click();
+  expect(await (await downloading).failure()).toBeNull();
+}
+
 async function failNativeDecode(page: Page) {
   const previous = await selectedChart(page);
   // Let validation see a valid PNG. Only the next native decode gets empty bytes.
@@ -85,6 +94,157 @@ test("rejects a request even when the browser blocks it", async ({ context }) =>
   expect(directive).toBe("connect-src");
   await expect(check()).rejects.toThrow("policy violation");
 });
+
+test("detects a denied connection before the worker can report startup failure", async ({
+  context,
+}) => {
+  const failing = `
+    const send = self.postMessage.bind(self);
+    self.postMessage = () => {};
+    self.addEventListener("securitypolicyviolation", () => send(null), { once: true });
+    void fetch("${subpath}privacy-control").catch(() => {});
+  `;
+  const report = await openPrivate(context, subpath, false, failing).then(
+    () => "",
+    (error: Error) => error.message,
+  );
+  expect(report).toContain("connection attempt");
+  expect(report).toContain("policy violation");
+  expect(report).not.toContain("unexpected request");
+});
+
+test("the active worker cannot fetch or import even from this origin", async ({ context }) => {
+  const { page, check } = await openPrivate(context, root);
+  await select(page);
+  const [worker] = page.workers();
+  if (!worker) throw new Error("No compression worker");
+  const directives = await worker.evaluate(
+    (url) =>
+      new Promise<string[]>((resolve) => {
+        const denied = new Set<string>();
+        self.addEventListener("securitypolicyviolation", (event) => {
+          denied.add(event.effectiveDirective);
+          if (denied.size === 2) resolve([...denied]);
+        });
+        void fetch(url).catch(() => {});
+        try {
+          Reflect.get(self, "importScripts")(url);
+        } catch {
+          // The policy events, not an exception or a failed request, are the evidence.
+        }
+      }),
+    `${root}privacy-control`,
+  );
+  expect(directives.sort()).toEqual(["connect-src", "script-src-elem"]);
+  const report = await check().then(
+    () => "",
+    (error: Error) => error.message,
+  );
+  expect(report).toContain("connection attempt");
+  expect(report).toContain("policy violation");
+  expect(report).not.toContain("unexpected request");
+});
+
+test("unresponsive startup gates selection, then falls back without retrying offline", async ({
+  context,
+}) => {
+  const created = context.waitForEvent("page");
+  const opening = openPrivate(context, subpath, true, "self.postMessage = () => {};");
+  const page = await created;
+  await expect(page.getByRole("button", { name: "Choose a photo" })).toBeDisabled();
+  await expect(page.locator("input[type=file]")).toBeDisabled();
+  const { check, close } = await opening;
+  expect(await page.evaluate(() => window.workerAudit)).toMatchObject({
+    stopped: true,
+    ready: false,
+  });
+  await saveManually(page);
+  await reset(page);
+  await check();
+  await close();
+});
+
+test("manual save survives a host that disallows Blob workers", async ({ page, context }) => {
+  await page.route(root, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "content-security-policy": "worker-src 'none'" },
+    });
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      if (event.effectiveDirective === "worker-src") document.title = "Worker blocked";
+    });
+  });
+  await page.goto(root);
+  await expect(page).toHaveTitle("Worker blocked");
+  await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+  expect(page.workers()).toHaveLength(0);
+  await context.setOffline(true);
+  await saveManually(page);
+});
+
+test("a worker error during export settles on local compression", async ({ context }) => {
+  const { page, check, close } = await openPrivate(context, root);
+  const [worker] = page.workers();
+  if (!worker) throw new Error("No compression worker");
+  await worker.evaluate(() => Reflect.deleteProperty(self, "CompressionStream"));
+  await saveManually(page);
+  expect(await page.evaluate(() => window.workerAudit)).toMatchObject({
+    stopped: true,
+    replies: 0,
+  });
+  await check();
+  await close();
+});
+
+for (const interruption of ["reset", "pagehide"]) {
+  test(`${interruption} cancels stalled compression without retry or verification`, async ({
+    context,
+  }) => {
+    const { page, check, simulatePagehide } = await openPrivate(
+      context,
+      interruption === "reset" ? subpath : root,
+    );
+    const [worker] = page.workers();
+    if (!worker) throw new Error("No compression worker");
+    await worker.evaluate(() => {
+      Response.prototype.arrayBuffer = () => {
+        Reflect.set(self, "stalled", true);
+        return new Promise(() => {});
+      };
+    });
+    await select(page);
+    await review(page);
+    const work = await page.evaluateHandle(() => {
+      const counts = { retries: 0, decodes: 0 };
+      window.CompressionStream = new Proxy(CompressionStream, {
+        construct(target, args) {
+          counts.retries++;
+          return Reflect.construct(target, args);
+        },
+      });
+      window.createImageBitmap = new Proxy(createImageBitmap, {
+        apply(target, receiver, args) {
+          counts.decodes++;
+          return Reflect.apply(target, receiver, args);
+        },
+      });
+      return counts;
+    });
+    await page.getByRole("button", { name: "Use anyway" }).click();
+    await expect.poll(() => worker.evaluate(() => Reflect.get(self, "stalled"))).toBe(true);
+    if (interruption === "reset") await reset(page);
+    else await simulatePagehide();
+    await expect.poll(() => page.workers().length).toBe(0);
+    await check();
+    expect(await work.jsonValue()).toEqual({ retries: 0, decodes: 0 });
+    expect(await page.evaluate(() => window.workerAudit.replies)).toBe(0);
+    await saveManually(page);
+    await check();
+  });
+}
 
 test("rejects an attempted exit beacon", async ({ context }) => {
   const { page, simulatePagehide } = await openPrivate(context, root);
@@ -264,6 +424,11 @@ test("connected and disconnected production sessions stay private through exit",
     );
     await setTimeout(61_000);
     for (const { page, check, simulatePagehide, close, sheet, tile, urls, offline } of sessions) {
+      expect(await page.evaluate(() => window.workerAudit)).toMatchObject({
+        ready: true,
+        replies: 2,
+        stopped: false,
+      });
       await check();
       if (offline) await simulatePagehide();
       else await reset(page);
@@ -276,6 +441,8 @@ test("connected and disconnected production sessions stay private through exit",
       await check();
       const chart = await selectedChart(page);
       await simulatePagehide();
+      expect(await page.evaluate(() => window.workerAudit.stopped)).toBe(true);
+      await expect.poll(() => page.workers().length).toBe(0);
       expect(await chart.evaluate((canvas) => [canvas.width, canvas.height])).toEqual([0, 0]);
       await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
       await select(page);
