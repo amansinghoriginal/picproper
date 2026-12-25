@@ -16,6 +16,16 @@ Decode JPEG, PNG and browser-supported HEIC/HEIF. Suggest local conversion for u
 
 Bind suggestions, previews and approvals to the photo and edit revision. Ignore late results for changed photos. Never overwrite a manual correction. Recheck the current revision before export.
 
+## Single-photo session
+
+The [importer](../src/core/photo.ts) checks JPEG and still PNG bytes and dimensions before decoding. The [import limits](../README.md#run-locally) bound memory while accommodating common phone images. Some browsers return blank pixels on corrupt input, so reject empty JPEG scans and [check PNG](../src/core/png.ts) critical checksums, decompressed row lengths and filters, including interlaced passes.
+
+Keep the original encoded bytes in memory without the filename. The same decode path provides upright preview and full-size reads. JPEG uses `createImageBitmap` with `from-image` on the primary still only, excluding any appended gain map from the decoder input. PNG orientation support varies across browsers, so read the primary EXIF orientation, omit that chunk only from the temporary decoder input and [apply the pixel transform](../src/core/orientation.ts) once. Do not apply another orientation transform.
+
+Use [PhotoSession](../src/session/PhotoSession.ts) for one selection at a time. `snapshot().photo` contains a session-local `id`, `revision`, upright source `width` and `height` and a borrowed preview canvas (long edge at most 1,280 pixels). Map each axis independently to account for rounding. Call `edit()` for a change to marks or framing, `edit(age)` to change guidance and neither for inspection zoom. Keep the original revision with asynchronous work and check `isCurrent(version)` before applying it.
+
+`withOriginal(version, use)` serializes fresh full-size reads and closes the borrowed upright bitmap after the callback. Return derived results, never the bitmap itself. Obsolete reads resolve to `undefined`; handle current decode failures instead of falling back to preview pixels. Only a successful replacement releases the prior photo. `cancel()` abandons pending selection, while `reset()` releases the session, including on page exit. There are no photo URLs to revoke.
+
 ## Print geometry
 
 [Geometry](../src/core/geometry.ts) uses continuous pixel coordinates from the top-left edge `(0, 0)` to the bottom-right edge `(width, height)`, with eyes named as pictured. Call `fitCrop({ source, marks, age })` with upright dimensions and source marks, not preview coordinates. It fits a frame automatically. Pass a `Frame` as the second argument to check an adjustment without silently moving it. The frame stores the source point at tile center, clockwise rotation in degrees and uniform scale in tile pixels per source pixel.
@@ -38,6 +48,8 @@ A future visa or Indian OCI application may have different rules by filing count
 2. From photo selection through cleanup, make no automatic network requests. Enforce and [test](testing.md) this in both the page and its workers. Never place user data in URLs, logs or persistent storage.
 3. Cache only an explicit list of versioned static assets. Enable offline use once cached. Activate a complete [release](testing.md#release-process) only between sessions. If an update fails, keep the previous working version. Never force a reload while editing. Release images, object URLs, canvases and worker state on reset.
 4. Save only on request, after [export checks](photo-rules.md). Explain that hosting logs, cloud file providers and tools observing the browser are outside the app's control.
+
+The production build starts with a restrictive Content Security Policy permitting same-origin scripts, styles and images, with connections, workers, forms and other resources blocked. After page load and logo initialization, a second policy blocks further resource loads before enabling the file picker. It remains in effect through reset. This is a resource restriction, not a block on explicit navigation such as following the GitHub link. The development server is not the production privacy boundary.
 
 Use standalone models rather than the full MediaPipe SDK. The web SDK tested (1.4.0) attempted to send usage metrics even with local assets. Blocking telemetry is not a substitute for removing it. Verify the exact runtime and model files on every upgrade.
 

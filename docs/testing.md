@@ -4,7 +4,11 @@ Test the [user journey](product.md) and [privacy boundary](architecture.md), not
 
 ## Every pull request
 
-Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. `npm test` runs [synthetic geometry tests](../tests/geometry.unit.ts) with Node's built-in test runner before the [browser suite](../tests/welcome.spec.ts). The latter exercises the production welcome screen at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction, reload and network observation. See [local setup](../README.md#run-locally) and the [dependency inventory](dependencies.md).
+Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. `npm test` runs the [synthetic geometry tests](../tests/geometry.unit.ts) with Node’s built-in test runner (`npm run test:core`) before the browser suite.
+
+The [welcome checks](../tests/welcome.spec.ts) exercise the production build at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction, reload and network observation. They track attempted requests, policy violations and console output from startup through selection, failed replacement, 61 seconds idle, reset and exit, and inspect storage, caches, cookies and URLs. The one allowed runtime warning is Firefox’s fixed microtask diagnostic on `DecompressionStream` construction, matched in full including the local URL.
+
+The [photo checks](../tests/photo.spec.ts) exercise startup gating, deliberately blocked connection and image requests, all eight JPEG and PNG orientations, malformed inputs and cleanup. The [session checks](../tests/session.spec.ts) also build the session entry point in memory to exercise full-size reads, stale revisions and interrupted decodes in each browser without exposing a test API in the app. They simulate a decoder that ignores PNG EXIF and verify that an empty JPEG scan, bad PNG checksum or invalid row filter leaves the edited revision intact. See [local setup](../README.md#run-locally) and the [dependency inventory](dependencies.md).
 
 - Automate formatting, lint, type checks, production build and the privacy checks below. Run a small landmark regression suite and report performance changes without hard timing cutoffs.
 - Pin dependencies. Review changes to transitive code, model provenance, license compatibility, notices and network behavior.
