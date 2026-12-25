@@ -4,7 +4,6 @@ import argparse
 from base64 import b64encode
 from hashlib import file_digest, sha256
 from html import escape
-from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -70,18 +69,6 @@ def checksum(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
-class Robots(HTMLParser):
-    def __init__(self, html):
-        super().__init__()
-        self.directives = []
-        self.feed(html.partition("</head>")[0])
-        require(self.directives == ["noindex"], "Expected noindex on every alpha page")
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "meta" and dict(attrs).get("name") == "robots":
-            self.directives.append(dict(attrs).get("content"))
-
-
 def inventory(directory):
     require(directory.is_dir() and not directory.is_symlink(), "Missing static directory")
     names = {}
@@ -128,15 +115,6 @@ def check_site(commit):
     prefix = f'const build = {compact(build)};\nconst supportedModel = "{model}";\n'
     require((DIST / "sw.js").read_bytes() == prefix.encode() + Path("tools/offline-worker.js").read_bytes(),
             "Wrong profile, model, worker or cache inventory")
-    stamp = re.compile(rf"(?<![\w.-]){re.escape(VERSION)}(?![\w.+-])")
-    editor = (DIST / script).read_text()
-    require(stamp.search(editor) and commit in editor and model in editor, "Editor identity mismatch")
-    pages = {name: (DIST / name).read_text() for name in types if name.endswith(".html")}
-    for page in pages.values():
-        Robots(page)
-    about = pages["about.html"]
-    require(stamp.search(about.partition("<pre>")[0]) and f'href="{REPO}/tree/{commit}"' in about
-            and "Base source (local changes)" not in about, "Wrong About version or source")
     notices = (DIST / "THIRD-PARTY-NOTICES.md").read_text()
     packages = json.loads(Path("package-lock.json").read_bytes())["packages"]
     shipped = {}
@@ -148,9 +126,15 @@ def check_site(commit):
     require(files["ROLLDOWN-NOTICE.txt"] == checksum(Path("public/ROLLDOWN-NOTICE.txt"))
             == checksum(Path("node_modules/rolldown/LICENSE")), "Wrong Rolldown notice")
     shipped["rolldown"] = packages["node_modules/rolldown"]["version"]
+    about = (DIST / "about.html").read_text()
+    index = (DIST / "index.html").read_text()
     for text in (Path("LICENSE").read_text(), notices, Path("public/ROLLDOWN-NOTICE.txt").read_text()):
         block = f"<pre>{escape(text)}</pre>"
-        require(block in about and block in pages["index.html"], "Incomplete embedded notices")
+        require(block in about and block in index, "Incomplete embedded notices")
+    identity = {"version": VERSION, "commit": commit, "source": f"{REPO}/tree/{commit}",
+                "script": script, "profile": PROFILE, "model": model}
+    result = run("node", "tools/alpha-browser.mjs", DIST, compact(types), compact(identity))
+    require(result == "OK", result)
     return {"files": files, "profile": PROFILE, "model": model, "cache": build["version"],
             "shippedNpm": shipped}
 
@@ -237,7 +221,7 @@ def archived(commit, pin):
 
 
 def restore(evidence):
-    stage = SITE.with_name("staging")
+    stage = SITE.with_name(f"staging-{time_ns()}")
     require(not SITE.exists() and not SITE.is_symlink(), "Withdraw the rehearsal site first")
     stage.mkdir(parents=True)
     try:

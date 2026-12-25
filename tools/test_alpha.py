@@ -41,9 +41,24 @@ class Rehearsal(unittest.TestCase):
             text = page.read_text().replace("<head>", '<head><meta name="robots" content="noindex">')
             text = text.replace("Base source (local changes)", "Source code ·")
             page.write_text(text.replace("Development build", alpha.VERSION))
-        script, = self.dist.glob("assets/*.js")
-        with script.open("a") as file:
-            file.write(f"\n// {self.commit} {alpha.VERSION} {self.model}")
+        self.script, = self.dist.glob("assets/*.js")
+        self.editor()
+
+    def editor(self, version=alpha.VERSION, commit=None, model=None):
+        commit = commit or self.commit
+        self.script.write_text(f"""
+const channel = new MessageChannel();
+navigator.serviceWorker.controller.postMessage({{
+  action: "prepare", script: import.meta.url, model: "{model or self.model}",
+  profile: {{ id: "us/passport/print", revision: 1 }}
+}}, [channel.port2]);
+document.body.innerHTML = `<button>Help</button><dialog><details>
+  <summary>About PicProper</summary><p>PicProper · {version} · U.S. print profile 1</p>
+  <a href="{alpha.REPO}/tree/{commit}">Source code · {commit[:12]}</a>
+</details></dialog>`;
+document.querySelector("button").onclick = () => document.querySelector("dialog").showModal();
+// Decoy: {self.commit} {alpha.VERSION} {self.model}
+""")
         self.rehash()
 
     def rehash(self):
@@ -94,7 +109,11 @@ class Rehearsal(unittest.TestCase):
         with patch.object(ZipFile, "extractall", side_effect=interrupt), self.assertRaises(InterruptedError):
             alpha.main(["restore", *self.review])
         self.assertFalse(self.site.exists())
+        abandoned = self.site.with_name("staging")
+        abandoned.mkdir()
+        (abandoned / "index.html").write_text("partial after abrupt stop")
         alpha.main(["restore", *self.review])
+        self.assertEqual((abandoned / "index.html").read_text(), "partial after abrupt stop")
         with self.assertRaisesRegex(ValueError, "Withdraw"):
             alpha.main(["restore", *self.review])
         self.assertEqual(alpha.inventory(self.site), expected)
@@ -146,6 +165,28 @@ class Rehearsal(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, reason):
                 alpha.check_site(self.commit)
             file.write_text(original)
+
+    def test_identity_must_be_active_not_a_comment(self):
+        for conflict in ({"commit": "0" * 40}, {"version": alpha.VERSION + "0"}, {"model": "other"}):
+            self.editor(**conflict)
+            with self.subTest(conflict=conflict), self.assertRaisesRegex(ValueError, "Editor"):
+                alpha.check_site(self.commit)
+        manual, = Path("dist/assets").glob("*.js")
+        self.script.write_text(manual.read_text() + f"\n// {self.commit} {alpha.VERSION} {self.model}")
+        self.rehash()
+        with self.assertRaisesRegex(ValueError, "Editor"):
+            alpha.check_site(self.commit)
+
+    def test_inert_or_misplaced_noindex_is_not_a_head_directive(self):
+        page = self.dist / "privacy.html"
+        original = page.read_text()
+        meta = '<meta name="robots" content="noindex">'
+        for html in (original.replace(meta, f"<template>{meta}</template>"),
+                     original.replace(meta, "").replace("</body>", f"{meta}</body>")):
+            page.write_text(html)
+            self.rehash()
+            with self.assertRaisesRegex(ValueError, "noindex"):
+                alpha.check_site(self.commit)
 
     def test_reject_extra_missing_and_linked_files(self):
         extra = self.dist / "extra.txt"

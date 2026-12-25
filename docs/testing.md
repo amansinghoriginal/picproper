@@ -115,7 +115,7 @@ Automate the work, not the decision to release. A PR or merge never publishes. U
 
 ### Alpha rehearsal
 
-Use Python 3.11+ and [local setup](../README.md#run-locally). PRs run `python3 -B -m unittest discover -s tools -p test_alpha.py` after `npm run build`. This uses the manual bundle plus synthetic model and source fixtures; it does not establish that a real alpha is ready.
+Use Python 3.11+ and [local setup](../README.md#run-locally), including Playwright’s Chromium shell. PRs run `python3 -B -m unittest discover -s tools -p test_alpha.py` after `npm run build` and browser installation. This uses the manual bundle and synthetic editor, model and source fixtures; it does not establish that a real alpha is ready.
 
 For [integrated verification](https://github.com/amansinghoriginal/picproper/issues/65) after the alpha editor and model packaging land, use a clean checkout and set `REV` to the independently reviewed full commit SHA, not a branch name. Run PR checks first. Follow the [model instructions](models.md) for the pinned runtime, notices and corresponding-source inputs, including the verified inventory fallback if the public run expires. Never use the private review kit. Then run the single alpha build and seal it before testing:
 
@@ -133,6 +133,8 @@ The [local tool](../tools/alpha.py) checks `dist-alpha/`, calls the model packag
 - Only `picproper-v0.1.0-alpha.1.zip` contains the static site. Require four `noindex` HTML pages, the editor JS, CSS, SVG, manifest, two icons, both notice files, `sw.js`, `ort-wasm-simd-threaded.wasm`, `blazeface.onnx`, `mesh.onnx` and `landmarks.js`. Check pins, profile, model identity and versioned cache against the bytes. No links, extras, manual build, raw runtime module or checkout.
 - Keep `evidence.json`, `npm.cdx.json`, `draft.md`, the separate PicProper source ZIP and `model-source.zip` **outside** the static root. Check both About views, the exact source link, full licenses, attribution, modifications and practical access to both source archives. Follow [release evidence requirements](maintenance.md#evidence-for-each-release); the npm inventory alone is not the final SBOM. Complete notes and record results separately without editing sealed files.
 
+During preparation and verification an [offline Chromium probe](../tools/alpha-browser.mjs) parses each HTML head and checks the visible version and source link in both About views. It intercepts local assets without a server and substitutes a controller that records the editor’s startup script, profile and model, then declines cache preparation. This checks active identity, not successful caching or inference.
+
 Run the editor and [host rehearsals](hosting.md) on that existing directory. Use synthetic inputs only. Verify suggestions, corrections, fallback, actual PNG and JPEG downloads, disconnected reopening, zero app requests during editing and no saved photo data. Then compare the tested directory, independent evidence pin and archive, and rehearse offline recovery:
 
 ```sh
@@ -143,6 +145,6 @@ python3 -B tools/alpha.py withdraw
 python3 -B tools/alpha.py restore "$REV" "$DIGEST"
 ```
 
-`restore` stages and rechecks the pinned ZIP before renaming it to `.models/alpha-rehearsal/site/`. It needs neither the build directory nor a rebuild. `withdraw` renames only that local site to a separate `withdrawn-*` directory. No host or DNS operation is involved.
+`restore` stages and rechecks the pinned ZIP before renaming it to `.models/alpha-rehearsal/site/`. It needs neither the build directory nor a rebuild. If interrupted before the rename, retry with the same digest. Each attempt uses a fresh staging directory and never promotes an abandoned copy. `withdraw` renames only that local site to a separate `withdrawn-*` directory. No host or DNS operation is involved.
 
 An untagged rehearsal stops here. Only after the owner approves the tag for this evidence and the real tag exists, confirm fresh `origin/main` and tag references against the public repository. Run `python3 -B tools/alpha.py check-tag "$REV" "$DIGEST" --owner-approved` in the same clean checkout. This read-only check requires the tag to resolve to that commit on `origin/main`, rechecks the model source, evidence and unchanged build, and never creates a tag. The flag acknowledges a decision; it cannot grant or authenticate approval. Stop on refusal or mismatch. Publication, infrastructure changes, deployment and live verification remain separate.
