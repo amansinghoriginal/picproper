@@ -2,6 +2,7 @@ import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Mark, Point } from "../core/geometry";
 import { usPassportPrint } from "../profiles/usPassportPrint";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
+import { PointTips } from "./Help";
 import { fitView, inspect, maxZoom, PhotoBoard } from "./PhotoBoard";
 import "./align.css";
 
@@ -197,19 +198,7 @@ export function Align({
         )}
         <details>
           <summary>Where to mark and how to adjust</summary>
-          <p>
-            Go by the left and right sides of the photo. For a baby with closed eyes, mark the
-            middle of each closed eyelid. Estimate the top of the skull beneath hair or headwear.
-            Exclude any beard when marking the chin.
-          </p>
-          <p>
-            Drag a point for a closer look, or select its name and tap again. Pinch to zoom and move
-            the view, or use the zoom buttons. Fit shows the whole photo.
-          </p>
-          <p>
-            On the photo, use arrows to aim and Enter to place. On a placed point, arrows move it
-            one pixel. Hold Shift for larger steps.
-          </p>
+          <PointTips />
         </details>
       </div>
     </>

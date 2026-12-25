@@ -12,6 +12,9 @@ async function checkFiles(url: string) {
   const files = new Map([
     ["", "text/html"],
     ["index.html", "text/html"],
+    ["help.html", "text/html"],
+    ["privacy.html", "text/html"],
+    ["about.html", "text/html"],
     [current.script, "application/javascript"],
     [current.style, "text/css"],
     [current.mark, "image/svg+xml"],
@@ -105,6 +108,10 @@ for (const base of ["/", "/picproper/"]) {
         await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
         await alignSquareChart(page);
         await page.getByRole("button", { name: "Use this photo" }).click();
+        await page.getByRole("button", { name: "Help" }).click();
+        await page.getByText("5. Print and trim").click();
+        await expect(page.getByRole("dialog").getByText(/Measure the black line/)).toBeVisible();
+        await page.keyboard.press("Escape");
         const downloading = page.waitForEvent("download");
         await page.getByRole("button", { name: "Save PNG" }).click();
         expect(await (await downloading).failure()).toBeNull();

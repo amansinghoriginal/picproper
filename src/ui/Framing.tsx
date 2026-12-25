@@ -1,5 +1,5 @@
 import type { CropResult } from "../core/geometry";
-import { printTile, usPassportPrint } from "../profiles/usPassportPrint";
+import { headRange, printTile, usPassportPrint } from "../profiles/usPassportPrint";
 import type { PhotoSession } from "../session/PhotoSession";
 import type { Framing, Review } from "../session/Review";
 
@@ -126,7 +126,7 @@ export function Measurements({ review }: { review: Review }) {
         Eye band: {outside ? "Out of range" : "In range"}
       </p>
       <p>
-        The required head height is 1 to 1⅜ inches. Other limits are PicProper guidance. The{" "}
+        The required head height is {headRange}. Other limits are PicProper guidance. The{" "}
         {band.min * 100}–{band.max * 100}% eye band is a tip, not a passport rule. Values shown are
         rounded.
       </p>

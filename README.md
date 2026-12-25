@@ -14,7 +14,9 @@ PicProper is a free, open-source browser app **in development**. The first relea
 
 ## Privacy
 
-PicProper processes photos in your browser without uploading them. Once the built app finishes loading, you can disconnect and complete the whole workflow, including the download. Starting over or leaving the page clears your photos and edits, not files you’ve downloaded. Please use synthetic examples rather than personal photos in issues and pull requests.
+PicProper processes photos in your browser without uploading them. Once the built app finishes loading, you can disconnect and complete the whole workflow, including Help and the download. Starting over or leaving the page clears your photos and edits, not files you’ve downloaded. Please use synthetic examples rather than personal photos in issues and pull requests.
+
+The host may log requests for app files, including your IP address. Your browser may check for service worker updates even while you edit. Use a trusted local browser, avoid screen sharing and check whether your file provider fetches originals or syncs downloads.
 
 To work offline later, open the **Privacy** shield and check for **Ready to reopen offline**. Revisit the same address in the same browser for a fresh session. Only app files are cached. Installation is optional: use your browser’s **Install** or **Add to Home Screen** if offered. Check readiness again in the installed app, which may have separate storage.
 
@@ -30,7 +32,9 @@ Choose Adult, Child or Baby for photo tips, then open JPEG, still PNG or [suppor
 
 To practice without opening a file, choose **Try 3 samples**. The demo uses three [original drawings](docs/dependencies.md#practice-portraits) for the selected age group. Mark and review them yourself. The downloads are real, but illustrations aren’t application photos. **Exit demo** clears the batch before you can choose your own photos.
 
-Open **Photo tips** for photo and file guidance, or the privacy shield for details about this tab. Both work offline once the app has loaded. The GitHub link opens the project in a new tab and needs a connection.
+Open **Photo tips** for photo and file guidance, **Help** for the whole process or the privacy shield for details about this tab. **Help → About PicProper** shows the build and source. The built editor includes the full license and notices even if offline reopening is unavailable. External links open separate sites and need a connection.
+
+The production build includes `help.html`, `privacy.html` and `about.html` alongside the editor. These pages work without JavaScript and include the full license and notices. The editor prepares them for offline reopening along with its own files. Reading a standalone page alone doesn’t install an offline copy.
 
 Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons for a closer look.
 
