@@ -1,10 +1,44 @@
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { marker, png } from "./charts";
 
 const root = "http://127.0.0.1:4173/";
 const subpath = "http://127.0.0.1:4174/picproper/";
 
 test.use({ hasTouch: true });
+
+async function checkPrivate(page: Page, url: string) {
+  await expect(page).toHaveURL(url);
+  await expect(page.locator("body")).not.toContainText(marker);
+  await expect(page.locator("input[type=file]")).toHaveValue("");
+  expect(await page.context().cookies()).toEqual([]);
+  expect(
+    await page.evaluate(async () => ({
+      local: localStorage.length,
+      session: sessionStorage.length,
+      caches: await caches.keys(),
+      databases: await indexedDB.databases(),
+    })),
+  ).toEqual({ local: 0, session: 0, caches: [], databases: [] });
+}
+
+async function selectAndFailReplacement(page: Page, url: string) {
+  const input = page.locator("input[type=file]");
+  await input.setInputFiles(png());
+  await expect(page.getByText("Photo ready")).toBeVisible();
+  await checkPrivate(page, url);
+  await input.setInputFiles(png(1, 96, 64, true));
+  await expect(page.getByRole("alert")).toContainText("fresh copy");
+  await expect(page.getByRole("img", { name: "Selected photo" })).toBeVisible();
+  await checkPrivate(page, url);
+}
+
+async function reset(page: Page, url: string) {
+  await page.getByRole("button", { name: /Remove photo/ }).click();
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
+  await checkPrivate(page, url);
+}
 
 for (const url of [root, subpath]) {
   test(`welcome at ${new URL(url).pathname} works with touch and keyboard`, async ({ page }) => {
@@ -18,6 +52,8 @@ for (const url of [root, subpath]) {
     const adult = group.getByRole("radio", { name: "Adult" });
     const child = group.getByRole("radio", { name: "Child" });
     const baby = group.getByRole("radio", { name: "Baby" });
+    const privacy = page.getByText("No uploads or accounts needed.", { exact: true });
+    await expect(privacy.locator("svg")).toBeVisible();
     await expect(adult).toBeChecked();
     const tip = page.getByRole("status");
     await expect(tip).toContainText("neutral expression");
@@ -35,6 +71,12 @@ for (const url of [root, subpath]) {
     for (const width of [320, 760, 761, 1366]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await expect(privacy).toBeVisible();
+      const boundary = await privacy.evaluate((node) => {
+        const link = node.nextElementSibling?.getBoundingClientRect();
+        return link && node.getBoundingClientRect().right <= link.left && link.right <= innerWidth;
+      });
+      expect(boundary).toBe(true);
       await expect(group).toBeInViewport();
       await expect(baby).toBeChecked();
     }
@@ -60,18 +102,25 @@ for (const url of [root, subpath]) {
 
 test("choice works offline and is not restored on reload", async ({ page, context }) => {
   await page.goto(root);
+  await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
   await context.setOffline(true);
   await page.getByRole("radio", { name: "Baby" }).check();
   await expect(page.getByRole("status")).toContainText("Closed eyes");
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
   expect(await context.cookies()).toEqual([]);
   await expect(page).toHaveURL(root);
+  await selectAndFailReplacement(page, root);
+  await reset(page, root);
+  await page.getByRole("radio", { name: "Baby" }).check();
   await context.setOffline(false);
   await page.reload();
   await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
 });
 
-test("only local startup assets, no traffic on selection, idle or exit", async ({ context }) => {
+test("only local startup assets, no traffic on selection, idle or exit", async ({
+  context,
+  browserName,
+}) => {
   test.setTimeout(90_000);
   const unexpected: string[] = [];
   const startupAsset = /^assets\/(index-[\w-]+\.(css|js)|mark-[\w-]+\.svg)$/;
@@ -93,23 +142,49 @@ test("only local startup assets, no traffic on selection, idle or exit", async (
     return socket.close();
   });
   context.on("requestfailed", (request) => unexpected.push(request.url()));
-  context.on("console", (message) => unexpected.push(message.type()));
+  context.on("console", (message) => {
+    // Firefox emits this fixed browser diagnostic on constructing DecompressionStream,
+    // even on an empty page with no input. Match the full text including the local URL.
+    if (
+      !starting &&
+      browserName === "firefox" &&
+      message.type() === "warning" &&
+      [root, subpath].some(
+        (url) =>
+          message.text() ===
+          `[JavaScript Warning: "The execution of microtasks on this page was reordered to avoid unsafe execution." {file: "${url}" line: 0}]`,
+      )
+    )
+      return;
+    unexpected.push(message.type());
+  });
   const pages = [];
   for (const url of [root, subpath]) {
     const page = await context.newPage();
-    pages.push(page);
+    pages.push({ page, url });
     page.on("pageerror", (error) => unexpected.push(error.message));
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", () => {
+        throw new Error("Unexpected blocked request");
+      });
+    });
     await page.goto(url);
     await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
   }
   starting = false;
-  for (const page of pages) {
+  for (const { page, url } of pages) {
     await page.getByRole("radio", { name: "Child" }).check();
     await expect(page.getByRole("status")).toContainText("no one else");
+    await selectAndFailReplacement(page, url);
   }
   expect(unexpected).toEqual([]);
   // Observe real elapsed time: delayed reporting can start after one minute.
   await new Promise((resolve) => setTimeout(resolve, 61_000));
-  for (const page of pages) await page.goto("about:blank");
+  for (const { page, url } of pages) {
+    await checkPrivate(page, url);
+    await reset(page, url);
+    await page.goto("about:blank");
+  }
   expect(unexpected).toEqual([]);
 });

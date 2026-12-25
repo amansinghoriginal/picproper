@@ -16,6 +16,14 @@ Decode JPEG, PNG and browser-supported HEIC/HEIF. Suggest local conversion for u
 
 Bind suggestions, previews and approvals to the photo and edit revision. Ignore late results for changed photos. Never overwrite a manual correction. Recheck the current revision before export.
 
+## Single-photo session
+
+The current [importer](../src/core/photo.ts) checks JPEG and still PNG bytes and dimensions before decoding. The [import limits](../README.md#run-locally) bound memory while accommodating common phone images. PNG streams get a bounded decompression check because some browsers accept corrupt image data as a blank bitmap. Keep the original encoded bytes in memory without the filename. Use `createImageBitmap` with `from-image` for both preview and full-size reads; present any trailing PNG EXIF chunk before the pixel data so browsers honor it. Do not apply another orientation transform.
+
+Use [PhotoSession](../src/session/PhotoSession.ts) for one selection at a time. `snapshot().photo` contains a session-local `id`, `revision`, upright source `width` and `height` and a borrowed preview canvas (long edge at most 1,280 pixels). Map each axis independently to account for rounding. Call `edit()` for a change to marks or framing, `edit(age)` to change guidance and neither for inspection zoom. Keep the original revision with asynchronous work and check `isCurrent(version)` before applying it.
+
+`withOriginal(version, use)` serializes fresh full-size reads and closes the borrowed upright bitmap after the callback. Return derived results, never the bitmap itself. Obsolete reads resolve to `undefined`; handle current decode failures instead of falling back to preview pixels. Only a successful replacement releases the prior photo. `cancel()` abandons pending selection, while `reset()` releases the session, including on page exit. There are no photo URLs to revoke.
+
 ## Adding documents
 
 Start with one profile: `us/passport/print`. Age changes guidance, not U.S. print geometry. Keep measurements in their original units and support width and height independently.
@@ -28,6 +36,8 @@ A future visa or Indian OCI application may have different rules by filing count
 2. From photo selection through cleanup, make no automatic network requests. Enforce and [test](testing.md) this in both the page and its workers. Never place user data in URLs, logs or persistent storage.
 3. Cache only an explicit list of versioned static assets. Enable offline use once cached. Activate a complete [release](testing.md#release-process) only between sessions. If an update fails, keep the previous working version. Never force a reload while editing. Release images, object URLs, canvases and worker state on reset.
 4. Save only on request, after [export checks](photo-rules.md). Explain that hosting logs, cloud file providers and tools observing the browser are outside the app's control.
+
+The production build starts with a restrictive Content Security Policy permitting same-origin scripts, styles and images, with connections, workers, forms and other resources blocked. After page load and logo initialization, a second policy blocks further resource loads before enabling the file picker. It remains in effect through reset. This is a resource restriction, not a block on explicit navigation such as following the GitHub link. The development server is not the production privacy boundary.
 
 Use standalone models rather than the full MediaPipe SDK. The web SDK tested (1.4.0) attempted to send usage metrics even with local assets. Blocking telemetry is not a substitute for removing it. Verify the exact runtime and model files on every upgrade.
 
