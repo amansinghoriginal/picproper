@@ -31,6 +31,21 @@ main.editing {
   text-wrap: balance;
 }
 
+/* Reserve both wrapping heights so takeover cannot move the board under a held finger. */
+[data-reserve] {
+  display: grid;
+}
+
+[data-reserve] > span,
+[data-reserve]::before {
+  grid-area: 1 / 1;
+}
+
+[data-reserve]::before {
+  content: attr(data-reserve);
+  visibility: hidden;
+}
+
 .workspace {
   grid-column: 1;
   grid-row: 1 / 4;

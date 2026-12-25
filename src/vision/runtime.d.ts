@@ -1,5 +1,4 @@
-// The drawing fixture resolves this name to the verified WASM-only ESM bundle
-// or a deterministic graph double. There is no editor dependency.
+// The alpha bundles the verified WASM-only ESM. Only drawing tests substitute a double.
 declare module "picproper-ort" {
   export const env: {
     wasm: { numThreads: number; proxy: boolean; wasmBinary: Uint8Array };

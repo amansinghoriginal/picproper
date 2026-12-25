@@ -3,6 +3,7 @@
     "includes": [
       "**",
       "!!**/dist",
+      "!!**/dist-alpha",
       "!!**/.vite",
       "!!**/.models",
       "!!**/*.md",

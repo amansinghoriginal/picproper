@@ -30,7 +30,7 @@ declare global {
   }
 }
 
-async function audit(context: BrowserContext, setup = "") {
+export async function audit(context: BrowserContext, setup = "") {
   const problems: string[] = [];
   context.on("console", (message) => {
     if (["Blocked by CSP", "Connection attempt", "Storage operation"].includes(message.text()))
@@ -134,6 +134,31 @@ async function audit(context: BrowserContext, setup = "") {
     });
   });
   return problems;
+}
+
+export async function probeLandmarks(context: BrowserContext, url: string) {
+  // Keep import() in a real module rather than a debugger evaluation.
+  const problems = await audit(
+    context,
+    `
+    if (self.name === "landmarks") self.addEventListener("message", ({data}) => {
+      if (!data.id) return;
+      self.addEventListener("securitypolicyviolation", event => {
+        console.error("Denied: " + event.effectiveDirective);
+      });
+      void fetch("${url}privacy-control").catch(() => {});
+      void import("${url}privacy-control").catch(() => {});
+    });`,
+  );
+  const denied = new Set<string>();
+  context.on("console", (message) => {
+    if (message.text().startsWith("Denied: ")) denied.add(message.text().slice(8));
+  });
+  return async () => {
+    await expect.poll(() => [...denied].sort()).toEqual(["connect-src", "script-src-elem"]);
+    expect(problems).toContain("Connection attempt");
+    expect(problems).toContain("Blocked by CSP");
+  };
 }
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -397,33 +422,14 @@ export function journeys(real: boolean) {
     page,
   }) => {
     const host = await serveBuild("/");
-    // Keep import() in a real module rather than a debugger evaluation.
-    const problems = await audit(
-      context,
-      `
-      if (self.name === "landmarks") self.addEventListener("message", ({data}) => {
-        if (!data.id) return;
-        self.addEventListener("securitypolicyviolation", event => {
-          console.error("Denied: " + event.effectiveDirective);
-        });
-        void fetch("${host.url}privacy-control").catch(() => {});
-        void import("${host.url}privacy-control").catch(() => {});
-      });
-    `,
-    );
+    const checkDenials = await probeLandmarks(context, host.url);
     try {
       host.publish(first);
       await open(page, host.url);
       const requests = host.control.requests;
-      const denied = new Set<string>();
-      context.on("console", (message) => {
-        if (message.text().startsWith("Denied: ")) denied.add(message.text().slice(8));
-      });
       await button(page, "Open drawing").click();
-      await expect.poll(() => [...denied].sort()).toEqual(["connect-src", "script-src-elem"]);
+      await checkDenials();
       expect(host.control.requests).toBe(requests);
-      expect(problems).toContain("Connection attempt");
-      expect(problems).toContain("Blocked by CSP");
     } finally {
       await host.stop();
     }

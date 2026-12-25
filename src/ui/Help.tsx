@@ -41,9 +41,17 @@ export function FileTips() {
   );
 }
 
-export function PointTips() {
+export function PointTips({ alpha = false }: { alpha?: boolean }) {
   return (
     <>
+      {alpha && (
+        <p>
+          The alpha tries to mark both eyes and the chin on your device, only for the photo you
+          open. These suggestions can be wrong. Check and correct them, then mark the crown
+          yourself. Reset restores the suggestions, if any. If you start marking first or no
+          suggestions appear, place all four points yourself. Samples are always manual.
+        </p>
+      )}
       <p>
         Mark the eye centers from left to right as pictured, then the crown and chin. For a baby
         with closed eyes, mark the middle of each closed eyelid. Estimate the top of the skull
@@ -84,7 +92,7 @@ export function PrintingTips() {
   );
 }
 
-export function Help() {
+export function Help({ alpha = false }: { alpha?: boolean }) {
   return (
     <>
       <p>{printScope}</p>
@@ -110,7 +118,7 @@ export function Help() {
       </details>
       <details>
         <summary>2. Place four points</summary>
-        <PointTips />
+        <PointTips alpha={alpha} />
         <p>
           Choose <strong>Confirm four points</strong> to see the crop. You can still edit the
           points.
@@ -190,7 +198,7 @@ export function Help() {
   );
 }
 
-export function Privacy({ children }: { children?: ReactNode }) {
+export function Privacy({ children, alpha = false }: { children?: ReactNode; alpha?: boolean }) {
   return (
     <>
       <p>
@@ -201,6 +209,12 @@ export function Privacy({ children }: { children?: ReactNode }) {
         Once the editor loads, you can finish and save offline. PicProper caches only app files for
         reopening, never photos.
       </p>
+      {alpha && (
+        <p>
+          App files include the models for eye and chin suggestions. They load before you choose a
+          photo. Your photo and points stay in memory, not in the cache.
+        </p>
+      )}
       {children ?? <p>In the editor, check the Privacy shield for “Ready to reopen offline”.</p>}
       <details>
         <summary>Who can see my photos?</summary>
@@ -246,14 +260,15 @@ export function Privacy({ children }: { children?: ReactNode }) {
   );
 }
 
-export type BuildSource = { commit?: string; changed?: boolean; tag?: string };
+export type BuildSource = { commit?: string; changed?: boolean; tag?: string; alpha?: string };
 
 export function About({ source, children }: { source: BuildSource; children: ReactNode }) {
   const { commit, changed, tag } = source;
   return (
     <>
       <p>
-        PicProper · {tag ?? "Development build"} · U.S. print profile {usPassportPrint.version}
+        PicProper · {source.alpha ?? tag ?? "Development build"} · U.S. print profile{" "}
+        {usPassportPrint.version}
       </p>
       <p>{printScope}</p>
       <p>

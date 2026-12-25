@@ -9,7 +9,7 @@ export type Inventory = Record<
 
 async function read(cacheName: string, { path, hash }: Inventory["worker"]) {
   const response = await caches.match(path, { cacheName });
-  if (!response?.ok) throw new Error("Missing asset");
+  if (response?.status !== 200) throw new Error("Missing asset");
   const bytes = await response.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== hash)
@@ -115,6 +115,8 @@ export class LandmarkWorker {
       const reply = await this.#request(image, { width, height });
       if (reply === null) return null;
       // Never accept a fourth point, an opaque payload or mutable references.
+      if (!reply || typeof reply !== "object" || Object.keys(reply).length !== 3)
+        throw new Error("Invalid suggestion");
       const { leftEye, rightEye, chin } = reply as Suggestion;
       const copy = ({ x, y }: Suggestion["chin"]) => Object.freeze({ x, y });
       const result = { leftEye: copy(leftEye), rightEye: copy(rightEye), chin: copy(chin) };

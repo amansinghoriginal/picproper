@@ -29,7 +29,7 @@ Warn outside the official head-size range. Additional app thresholds: under 5% h
 
 Warn about extra faces, facial blur, exposure, shadows or background only when reliable and pronounced in the final crop. Background blur alone does not mean the face is soft. Leave expression, obstructions and likeness to human review.
 
-The [synthetic quality experiment](evaluation.md#final-crop-quality-experiment) and [extra-face controls](evaluation.md#final-crop-review-controls) do not justify any such warning. These checks and point suggestions are disabled in the app pending [photographic evaluation](https://github.com/amansinghoriginal/picproper/issues/22). Check sharpness, lighting, background and other people yourself. Eye tilt measures the angle between marks, not whether the face is turned. Leave likeness, glasses, obstructions and special circumstances to human review. No explanations or documents are collected.
+The [synthetic quality experiment](evaluation.md#final-crop-quality-experiment) and [extra-face controls](evaluation.md#final-crop-review-controls) do not justify any such warning. Both checks stay disabled pending [photographic evaluation](https://github.com/amansinghoriginal/picproper/issues/22). The alpha’s editable suggestions for eye centers and chin are starting points only. A suggestion or its absence says nothing about quality, other people or acceptance. Mark the crown manually. Check sharpness, lighting, background and other people yourself. Eye tilt measures the angle between marks, not whether the face is turned. Leave likeness, glasses, obstructions and special circumstances to human review. No explanations or documents are collected.
 
 ## Output
 

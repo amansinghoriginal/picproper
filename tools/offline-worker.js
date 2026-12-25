@@ -17,6 +17,7 @@ function release(manifest) {
   return { ...manifest, cacheName, assets, editor };
 }
 const target = release(build);
+const preparationMs = supportedModel ? 12000 : 3000;
 
 // The document's CSP does not apply here. Keep one narrow path to the network,
 // never forwarding a client Request, headers, credentials or a supplied URL.
@@ -72,7 +73,7 @@ async function complete(files = target.assets) {
 async function stage(deadline) {
   // A delayed registration or message must not start work after the page's startup gate.
   const remaining = deadline - Date.now();
-  if (!(remaining > 0 && remaining <= 3000)) return false;
+  if (!(remaining > 0 && remaining <= preparationMs)) return false;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), remaining);
   const downloads = target.assets.map(async (file) => {
@@ -141,7 +142,7 @@ async function previous() {
     const response = await activeManifest(key);
     if (!response) continue;
     const manifest = await response.json();
-    // The drawing fixture can recover a different model revision only with
+    // A model build can recover a different model revision only with
     // its matching old editor. Manual builds still reject every model.
     if (supportedModel === null ? manifest.model !== null : typeof manifest.model !== "string")
       continue;
@@ -185,7 +186,7 @@ async function activate() {
 async function checkForUpdate(deadline) {
   const registration = self.registration;
   const remaining = deadline - Date.now();
-  if (registration.waiting || !(remaining > 0 && remaining <= 3000)) return;
+  if (registration.waiting || !(remaining > 0 && remaining <= preparationMs)) return;
   if (!registration.installing) {
     // Firefox can queue update() behind an automatic check that's already
     // installing. Authorize that worker rather than waiting on our own job.
@@ -352,7 +353,7 @@ async function recover(file, document, editor, id) {
 
 function unavailable() {
   return new Response(
-    '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>PicProper</title><h1>PicProper isn’t available offline</h1><p>Save your work and close other PicProper tabs. Reconnect and reload to restore the app. No photos are saved here.</p>',
+    '<!doctype html><html lang="en"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>PicProper</title><h1>PicProper isn’t available offline</h1><p>Save your work and close other PicProper tabs. Reconnect and reload to restore the app. No photos are saved here.</p>',
     { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
   );
 }

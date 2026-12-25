@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -9,7 +10,8 @@ import {
 import { flushSync } from "react-dom";
 import { photoAccept } from "../core/photo";
 import { PhotoSession } from "../session/PhotoSession";
-import { enterPrivateMode } from "../startup";
+import { enterPrivateMode, landmarks } from "../startup";
+import { AssistedSession } from "../vision/AssistedSession";
 import { Align } from "./Align";
 import { Gallery } from "./Gallery";
 import { Footer, Guidance } from "./Guidance";
@@ -27,13 +29,16 @@ function watchWidth(listener: () => void) {
 const batchLimit = () => (wide.matches ? 12 : 6);
 
 export function Welcome() {
-  const [session] = useState(() => new PhotoSession());
+  const [demo, setDemo] = useState<"loading" | "ready">();
+  const [manual] = useState(() => new PhotoSession());
+  const [, refresh] = useReducer((n) => n + 1, 0);
+  const [assisted] = useState(() => landmarks && new AssistedSession(landmarks, refresh));
+  const session = !demo && assisted ? assisted : manual;
   const { age, items, photo, error, notices, pending } = useSyncExternalStore(
     session.subscribe,
     session.snapshot,
   );
   const limit = useSyncExternalStore(watchWidth, batchLimit);
-  const [demo, setDemo] = useState<"loading" | "ready">();
   const [sampleError, setSampleError] = useState(false);
   const [seenNotices, setSeenNotices] = useState<readonly string[]>();
   const sampleRun = useRef<symbol | null>(null);
@@ -65,20 +70,21 @@ export function Welcome() {
     setSampleError(false);
     setSeenNotices(undefined);
     setView("align");
-    session.reset();
-  }, [session]);
+    assisted?.reset();
+    manual.reset();
+  }, [assisted, manual]);
 
   async function trySamples() {
     if (!ready || !welcome || session.snapshot().pending || sampleRun.current) return;
     reset();
-    session.edit(age);
+    manual.edit(age);
     const run = Symbol();
     sampleRun.current = run;
     setDemo("loading");
     try {
-      await session.add(samples(age), 6);
+      await manual.add(samples(age), 6);
       if (sampleRun.current !== run) return;
-      if (session.snapshot().notices.length) throw new Error("Incomplete demo");
+      if (manual.snapshot().notices.length) throw new Error("Incomplete demo");
       setDemo("ready");
     } catch {
       if (sampleRun.current !== run) return;
@@ -121,6 +127,7 @@ export function Welcome() {
         <div className="brand">
           <img ref={logo} src={mark} alt="" width="40" height="40" />
           PicProper
+          {landmarks && <span className="alpha">Alpha</span>}
         </div>
         {photo ? (
           <button
@@ -198,6 +205,7 @@ export function Welcome() {
         ) : photo ? (
           <Align
             key={photo.id}
+            assistant={demo ? undefined : assisted}
             photo={photo}
             session={session}
             pending={pending}
@@ -272,10 +280,12 @@ export function Welcome() {
                         : photo
                           ? error
                             ? "Your previous photo is still open."
-                            : review
+                            : review || landmarks
                               ? null
                               : "Photo ready"
-                          : `Choose up to ${limit} photos for the same age group.`}
+                          : landmarks && !ready
+                            ? "Preparing on-device suggestions…"
+                            : `Choose up to ${limit} photos for the same age group.`}
                     </p>
                     {error && (
                       <p id="file-error" role="alert">

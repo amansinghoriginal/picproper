@@ -66,8 +66,8 @@ function Fixture() {
   }
   function manual() {
     if (status !== "checking") return;
+    worker.stop();
     session.manual();
-    render();
   }
   return (
     <>
@@ -100,6 +100,7 @@ function Fixture() {
               type="button"
               disabled={!ready || pending}
               onClick={() => {
+                manual();
                 setView("align");
                 void session.select(drawing(index));
               }}
@@ -125,7 +126,14 @@ function Fixture() {
           </button>
         )}
         {!!items.length && (
-          <button type="button" onClick={() => session.reset()}>
+          <button
+            type="button"
+            onClick={() => {
+              // The fixture compares against a second alignment with inference disabled.
+              worker.stop();
+              session.reset();
+            }}
+          >
             Start over
           </button>
         )}
