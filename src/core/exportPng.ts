@@ -2,7 +2,7 @@ import { printTile } from "../profiles/usPassportPrint";
 import { compressRows } from "./compress";
 import type { Size } from "./geometry";
 import { checkChunkCrc, checkPngRows, chunkCrc } from "./png";
-import { checkRaster, printSheet } from "./render";
+import { checkRaster, decodePrint, printSheet } from "./render";
 
 declare const verified: unique symbol;
 export type VerifiedPng = Blob & { readonly [verified]: true };
@@ -83,28 +83,6 @@ async function inspect(file: Blob, { width, height }: Size, signal?: AbortSignal
   await checkPngRows(data, [pixels], signal);
 }
 
-async function compare(file: Blob, size: Size, expected: Uint8ClampedArray, signal?: AbortSignal) {
-  const image = await createImageBitmap(file);
-  try {
-    signal?.throwIfAborted();
-    const { width, height } = size;
-    if (image.width !== width || image.height !== height) throw new Error("Unexpected PNG size");
-    const context = new OffscreenCanvas(width, height).getContext("2d", {
-      colorSpace: "srgb",
-      alpha: true,
-      willReadFrequently: true,
-    });
-    if (!context) throw new Error("Missing canvas");
-    context.drawImage(image, 0, 0);
-    const { data } = checkRaster(context.getImageData(0, 0, width, height), size);
-    for (let i = 0; i < expected.length; i++) {
-      if (expected[i] !== data[i]) throw new Error("Unexpected PNG pixels");
-    }
-  } finally {
-    image.close();
-  }
-}
-
 export async function encodePng(pixels: ImageData, signal?: AbortSignal): Promise<VerifiedPng> {
   try {
     signal?.throwIfAborted();
@@ -114,7 +92,10 @@ export async function encodePng(pixels: ImageData, signal?: AbortSignal): Promis
     signal?.throwIfAborted();
     await inspect(file, size, signal);
     signal?.throwIfAborted();
-    await compare(file, size, expected, signal);
+    const actual = await decodePrint(file, size, signal);
+    for (let i = 0; i < expected.length; i++) {
+      if (expected[i] !== actual[i]) throw new Error("Unexpected PNG pixels");
+    }
     return file as VerifiedPng;
   } catch {
     throw new PngError("Couldn’t verify the PNG. Try preparing the photo again.");

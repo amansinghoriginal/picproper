@@ -70,11 +70,21 @@ Before returning a `VerifiedPng` (an `image/png` Blob), the encoder rereads the 
 
 The [browser tests](../tests/png.spec.ts) use a separate [Node PNG reader](../tests/readPrintPng.ts) to check colors, both copies and the one-inch line. They also substitute malformed files and incorrect decoder results before verification.
 
+## Verified JPEGs
+
+[`await encodeJpeg(pixels)`](../src/core/exportJpeg.ts) snapshots the same opaque sRGB tile or sheet. A canvas quality setting cannot guarantee full chroma resolution across browsers. The [local baseline encoder](../src/core/jpeg.ts) instead uses one interleaved 8-bit YCbCr scan with 4:4:4 sampling, unit quantization and fixed Huffman tables. It supports only whole 8 × 8 blocks, yields between groups of rows and never takes a source file, preview or previously encoded tile. This preserves fine color detail at the expense of potentially larger files.
+
+Write only SOI, DQT, SOF0, DHT, SOS, the byte-stuffed scan and EOI. No APP or COM segment is copied or generated, even for density, profiles or thumbnails. Reread the final `image/jpeg` Blob and require the exact marker order, lengths, tables, dimensions, component settings and complete original entropy stream. Within that stream `FF 00` is data, not a marker. Reject any other marker, trailing bytes or altered scan, even if the browser can decode it.
+
+Decode the file into a transparent sRGB surface and recheck dimensions and every alpha. Allow up to six levels of absolute error per 8-bit RGB channel at a pixel and at most two levels of mean absolute error per channel in each 8 × 8 block. These limits accommodate YCbCr and transform rounding but catch isolated errors and local shifts even on a mostly white sheet. PNG remains byte-exact. Only a `VerifiedJpeg` can be previewed or saved as `.jpg`; `JpegError` blocks saving without switching formats.
+
+## Saving print files
+
 The [print queue](../src/session/PrintQueue.ts) records one range per approval in import order. `session.setCopies(approval, count)` changes the range without changing the approved crop. Use 1–99 copies per photo. Resolve just the two slots of the requested sheet against these ranges, repeating the last tile only to fill an odd slot. Individual files use the approval list directly.
 
-[Save](../src/ui/Save.tsx) decodes the verified Blob directly into a preview canvas. [File preparation](../src/ui/usePrintFile.ts) keeps only the current sheet. In Individual mode it reuses verified tiles for the same queue, at most one file per approved photo. **Save all** prepares them serially and verifies the whole set before requesting any downloads. Only a save action creates local download URLs. Browsers can silently block multiple downloads, so offer separate buttons and ask people to check their downloads rather than reporting success.
+[Save](../src/ui/Save.tsx) decodes the verified Blob directly into a preview canvas. `session.setFormat("JPEG")` changes the session preference without changing approvals. Reset restores PNG. [File preparation](../src/ui/usePrintFile.ts) keeps only the current sheet. In Individual mode it reuses verified tiles for the same queue and format, at most one file per approved photo. **Save all** prepares them serially and verifies the whole set before requesting any downloads. Only a save action creates local download URLs. Browsers can silently block multiple downloads, so offer separate buttons and ask people to check their downloads rather than reporting success.
 
-Each preview owns an abort signal, its canvas contents and its download URLs. Changing page, queue or output, starting a replacement or leaving Save aborts the work, clears the canvas and revokes those URLs. After asynchronous work and before each download, check the signal, the exact session snapshot and every approval: a changed copy count can leave every approval valid but produce different sheets.
+Each preview owns an abort signal, its canvas contents and its download URLs. Changing page, queue, output or format, starting a replacement or leaving Save aborts the work, clears the canvas and revokes those URLs. After asynchronous work and before each download, check the signal, the exact session snapshot and every approval: a changed copy count can leave every approval valid but produce different sheets.
 
 ## Adding documents
 

@@ -40,7 +40,7 @@ function Copies({
       <p>Copies stay together. An odd total gets one spare on the last sheet.</p>
       {open &&
         queue.photos.map(({ approval, number, copies, photo }) => (
-          <div className="copies" key={approval.id}>
+          <div className="print-option" key={approval.id}>
             <Thumbnail photo={photo} />
             <label htmlFor={`copies-${number}`}>
               <span className="visually-hidden">Copies of </span>Photo {number}
@@ -82,7 +82,7 @@ export function Save({
   const index = Math.min(page, count - 1);
   const sheet = individual ? undefined : queue.sheet(index);
   const photo = sheet?.left ?? queue.photos[index];
-  const file = usePrintFile(queue, individual, index);
+  const file = usePrintFile(queue, individual, index, snapshot.format);
 
   useLayoutEffect(() => {
     heading.current?.focus();
@@ -226,7 +226,7 @@ export function Save({
             <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
             </svg>
-            Save PNG
+            Save {snapshot.format}
           </button>
         )}
         {individual && count > 1 && (
@@ -242,6 +242,18 @@ export function Save({
         <p className="file-note" role="status" aria-atomic="true">
           {status(file, count > 1 ? kind : undefined)}
         </p>
+        <label className="print-option">
+          File format
+          <select
+            value={snapshot.format}
+            onChange={(event) =>
+              session.setFormat(event.currentTarget.value === "JPEG" ? "JPEG" : "PNG")
+            }
+          >
+            <option>PNG</option>
+            <option>JPEG</option>
+          </select>
+        </label>
         {file.separate.length > 0 && (
           <details>
             <summary>Missing files? Save separately</summary>

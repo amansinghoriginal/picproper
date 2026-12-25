@@ -3,7 +3,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { marker, phoneChart, png } from "./charts";
 import { readMatchingSheet } from "./phone";
-import { alignSquareChart, stallDecode } from "./printTest";
+import { alignSquareChart, stallDecode, tracePreview } from "./printTest";
 import { subpath } from "./privacy";
 import { readPrintPng } from "./readPrintPng";
 
@@ -72,29 +72,7 @@ test("offline save downloads exactly the verified sheet shown on screen", async 
   await review(page);
   const downloads: string[] = [];
   page.on("download", (item) => downloads.push(item.suggestedFilename()));
-  // Trace the actual bitmap drawn to the visible canvas back to its PNG, not just the link.
-  const preview = await page.evaluateHandle(() => {
-    const sources = new WeakMap<ImageBitmap, Blob>();
-    let displayed: Blob | undefined;
-    window.createImageBitmap = new Proxy(window.createImageBitmap, {
-      async apply(target, receiver, args) {
-        const bitmap = await Reflect.apply(target, receiver, args);
-        if (args[0] instanceof Blob) sources.set(bitmap, args[0]);
-        return bitmap;
-      },
-    });
-    const drawing = CanvasRenderingContext2D.prototype;
-    drawing.drawImage = new Proxy(drawing.drawImage, {
-      apply(target, receiver, args) {
-        if (receiver.canvas.isConnected) displayed = sources.get(args[0]);
-        return Reflect.apply(target, receiver, args);
-      },
-    });
-    return async () => {
-      if (!displayed) throw new Error("Missing sheet preview bytes");
-      return [...new Uint8Array(await displayed.arrayBuffer())];
-    };
-  });
+  const preview = await tracePreview(page);
   await button(page, "Use this photo").tap();
   await expect(page.getByRole("heading", { name: "Save your sheet" })).toBeFocused();
   const save = button(page, "Save PNG");
@@ -115,7 +93,7 @@ test("offline save downloads exactly the verified sheet shown on screen", async 
     );
     expect(action.height).toBeGreaterThanOrEqual(44);
   }
-  const bytes = Buffer.from(await preview.evaluate((read) => read()));
+  const bytes = await preview("image/png");
   expect(downloads).toEqual([]);
   const downloading = page.waitForEvent("download");
   await save.press("Enter");
@@ -140,7 +118,7 @@ test("offline save downloads exactly the verified sheet shown on screen", async 
   const tile = await individual;
   expect(downloads).toEqual(["picproper-4x6.png", "picproper-2x2-1.png"]);
   const file = await readFile(await tile.path());
-  expect(file.equals(Buffer.from(await preview.evaluate((read) => read())))).toBe(true);
+  expect(file.equals(await preview("image/png"))).toBe(true);
   const photo = readPrintPng(file, 600, 600);
   const print = readPrintPng(downloaded, 1800, 1200);
   for (let y = 0; y < 600; y++) {
