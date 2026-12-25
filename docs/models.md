@@ -17,7 +17,7 @@ npm run build:alpha
 npm run test:alpha
 ```
 
-Only setup and preparation need network access. The [preparer](../tools/models/prepare.py) uses the Python standard library, `npm pack --ignore-scripts` and an isolated, digest-checked `protoc` executable. It installs no packages globally and runs no package scripts. Downloads go in `.models/sources/`. It checks SHA-256 **before** parsing archives, executing the compiler or translating either member. [File pins](../tools/models/assets.json) cover every candidate, reference and notice file. Verification rechecks those bytes before opening any browser. Discard `.models/` to repeat from scratch. Never accept a changed digest just to get a passing run.
+Only setup and preparation need network access. The [preparer](../tools/models/prepare.py) uses the Python standard library, `npm pack --ignore-scripts` and an isolated, digest-checked `protoc` executable. It installs no packages globally and runs no package scripts. Downloads go in `.models/sources/`. It checks SHA-256 **before** parsing archives, executing the compiler or translating either member. [File pins](../tools/models/assets.json) cover every candidate, reference and base notice file. Verification rechecks those bytes before opening any browser. Use a fresh checkout to start over; preserve any [release evidence](testing.md#alpha-rehearsal) under `.models/`. Never accept a changed digest just to get a passing run.
 
 ## Alpha editor
 

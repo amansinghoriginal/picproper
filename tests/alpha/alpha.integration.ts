@@ -245,7 +245,9 @@ for (const width of [320, 1280]) {
       await button(page, "Confirm four points").tap();
       await button(page, "Adjust framing").tap();
       await button(page, "Move right").tap();
-      await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
+      await expect(page.locator("#crop-feedback[role=alert]")).toContainText(
+        "doesn’t fill the square",
+      );
       await expect(button(page, "Use this photo")).toHaveCount(0);
       const draft = page.getByRole("img", { name: /Editing preview/ }).locator("canvas");
       await expect(draft).toBeVisible();
