@@ -22,6 +22,7 @@ The [manifest](../package.json) pins the Node.js and npm pair and all direct pac
 | Biome | One formatter and linter including platform binaries (MIT or Apache-2.0). |
 | Playwright Test | Test runner, browser automation and local server lifecycle (Playwright and its core: Apache-2.0). The pinned package selects test browser revisions; install them separately, not in the app. |
 | `@axe-core/playwright` | Runs axe-core accessibility checks on the rendered page (both MPL-2.0). |
+| `jpeg-js` | An independent Node decoder for synthetic JPEG downloads, not shipped in the app. Version 0.4.4 has no dependencies or install scripts. The package and unused encoder carry BSD-3-Clause notices; the decoder carries Apache-2.0. Both licenses are compatible with GPL-3.0-only. `decode` parses in-memory bytes directly, not the internal legacy XHR loader. Tests disable tolerant decoding and cap memory and dimensions. |
 | GitHub Actions | [Checkout and Node setup](../.github/workflows/checks.yml) use full upstream commit IDs, including their bundled dependencies (MIT actions, copyright GitHub, Inc. and contributors). They read the PR and provision Node without retaining checkout credentials or sharing a dependency cache. |
 
 Setup downloads packages and test browsers. The PR job also installs system libraries. None of these tools or browser installations are redistributed as part of the app. Follow the [maintenance and release requirements](maintenance.md) before updates or publication.

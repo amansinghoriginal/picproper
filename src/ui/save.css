@@ -48,7 +48,7 @@
 }
 
 .pagination button,
-.copies select {
+.print-option select {
   display: grid;
   place-items: center;
   flex: none;
@@ -83,20 +83,20 @@
   gap: 0.25rem;
 }
 
-.copies {
+.print-option {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   margin: 0.75rem 0;
 }
 
-.copies .thumbnail {
+.print-option .thumbnail {
   width: 3rem;
   margin: 0;
 }
 
-.copies select {
-  width: 5rem;
+.print-option select {
+  width: 5.75rem;
   height: 44px;
   margin-left: auto;
   font: inherit;
@@ -106,7 +106,7 @@
   cursor: pointer;
 }
 
-.copies select:focus-visible {
+.print-option select:focus-visible {
   outline: 3px solid #18223c;
   outline-offset: 2px;
 }

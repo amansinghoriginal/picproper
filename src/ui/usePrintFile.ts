@@ -1,12 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { encodeJpeg, JpegError, type VerifiedJpeg } from "../core/exportJpeg";
 import { encodePng, PngError, type VerifiedPng } from "../core/exportPng";
 import { printSheet, renderSheet } from "../core/render";
 import { printTile } from "../profiles/usPassportPrint";
+import type { PrintFormat } from "../session/PhotoSession";
 import type { PrintQueue } from "../session/PrintQueue";
 
-type File = { png: VerifiedPng; name: string; photo?: number };
+type File = { blob: VerifiedPng | VerifiedJpeg; name: string; photo?: number };
 
-function output(queue: PrintQueue, individual: boolean) {
+function output(queue: PrintQueue, individual: boolean, format: PrintFormat) {
+  const [encode, extension] =
+    format === "JPEG" ? ([encodeJpeg, "jpg"] as const) : ([encodePng, "png"] as const);
   // Reuse verified individual files for Save all. Never cache sheets by copy count.
   const tiles = new Map<number, File>();
   return async (index: number, signal: AbortSignal): Promise<File> => {
@@ -15,21 +19,30 @@ function output(queue: PrintQueue, individual: boolean) {
       if (!photo) throw new Error("Missing photo");
       const previous = tiles.get(index);
       if (previous) return previous;
-      const png = await encodePng(photo.approval.tile, signal);
-      const file = { png, name: `picproper-2x2-${photo.number}.png`, photo: photo.number };
+      const blob = await encode(photo.approval.tile, signal);
+      const file = {
+        blob,
+        name: `picproper-2x2-${photo.number}.${extension}`,
+        photo: photo.number,
+      };
       if (!signal.aborted && queue.current()) tiles.set(index, file);
       return file;
     }
     const { left, right } = queue.sheet(index);
-    const png = await encodePng(renderSheet(left.approval.tile, right.approval.tile), signal);
+    const blob = await encode(renderSheet(left.approval.tile, right.approval.tile), signal);
     const suffix = queue.sheets === 1 ? "" : `-${index + 1}`;
-    return { png, name: `picproper-4x6${suffix}.png` };
+    return { blob, name: `picproper-4x6${suffix}.${extension}` };
   };
 }
 
-export function usePrintFile(queue: PrintQueue, individual: boolean, index: number) {
+export function usePrintFile(
+  queue: PrintQueue,
+  individual: boolean,
+  index: number,
+  format: PrintFormat,
+) {
   const preview = useRef<HTMLCanvasElement>(null);
-  const prepare = useMemo(() => output(queue, individual), [queue, individual]);
+  const prepare = useMemo(() => output(queue, individual, format), [queue, individual, format]);
   const [ready, setReady] = useState<{
     file: File;
     current: () => boolean;
@@ -62,7 +75,7 @@ export function usePrintFile(queue: PrintQueue, individual: boolean, index: numb
         if (!current()) return;
         const file = await prepare(index, signal);
         if (!current()) return;
-        const image = await createImageBitmap(file.png);
+        const image = await createImageBitmap(file.blob);
         try {
           if (!current()) return;
           if (image.width !== size.width || image.height !== size.height) {
@@ -80,7 +93,9 @@ export function usePrintFile(queue: PrintQueue, individual: boolean, index: numb
       } catch (failure) {
         if (current()) {
           setError(
-            failure instanceof PngError ? failure.message : "Couldn’t preview the file. Try again.",
+            failure instanceof PngError || failure instanceof JpegError
+              ? failure.message
+              : "Couldn’t preview the file. Try again.",
           );
           setRetry(() => () => {
             setRetry(undefined);
@@ -105,7 +120,7 @@ export function usePrintFile(queue: PrintQueue, individual: boolean, index: numb
         if (!ready.current()) return;
         const link = document.createElement("a");
         // The browser can read the URL after click(); keep it until the preview changes.
-        const url = ready.urls.get(file) ?? URL.createObjectURL(file.png);
+        const url = ready.urls.get(file) ?? URL.createObjectURL(file.blob);
         ready.urls.set(file, url);
         link.download = file.name;
         link.href = url;

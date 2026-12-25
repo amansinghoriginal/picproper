@@ -98,7 +98,7 @@ test("mixed sheets keep import order, repeat only the empty slot and apply count
   await expect(page.getByText(/Photo 1 \+ Photo 3/)).toBeVisible();
   await expect(save(page)).toBeEnabled();
   await page.getByText("Print copies").tap();
-  await expect(page.getByRole("combobox")).toHaveCount(3);
+  await expect(page.getByRole("combobox", { name: /Copies of Photo/ })).toHaveCount(3);
   await copies(page, 1).selectOption("2");
   await expect(page.getByText(/1 spare/)).toHaveCount(0);
   await sheet(page, "4x6-1", A, A);

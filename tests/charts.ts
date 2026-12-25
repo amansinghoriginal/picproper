@@ -70,7 +70,7 @@ export function phoneChart() {
   return taggedPng(size, size, deflateSync(rows), 1, false);
 }
 
-function taggedPng(
+export function taggedPng(
   width: number,
   height: number,
   pixels: Buffer,

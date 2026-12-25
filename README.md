@@ -10,7 +10,7 @@ PicProper is a free, open-source browser app **in development**. The first relea
 
 1. Choose one or more photos from your device for the same age group.
 2. Mark both eyes, the top of the head and the chin, then review the crop.
-3. Preview and save 4 × 6 inch PNG sheets with two photos and cutting guides, or separate 2 × 2 inch PNGs without guides.
+3. Preview and save 4 × 6 inch sheets with two photos and cutting guides, or separate 2 × 2 inch photos without guides. Choose PNG or JPEG.
 
 ## Privacy
 
@@ -32,9 +32,11 @@ In a batch, using or skipping a photo advances to the next undecided one. Return
 
 **Print sheets** pairs selected photos in import order. Use **Print copies** to change the number of copies of each photo. If one space is left, the last photo fills it for free. Swipe the preview or use the arrows to check each sheet. Choose **Save PNG** on each one. Look in your browser’s downloads for `picproper-4x6.png` or numbered sheets.
 
+Each session starts with lossless PNG. If your print service needs JPEG, change **File format** to **JPEG**, check the new preview and choose **Save JPEG**. The `.jpg` files use high-quality compression, which can change colors slightly.
+
 Order a standard 4 × 6 inch print without cropping or scaling. Before cutting, measure the black line below the photos: it should be exactly one inch. Open **Printing tips** for details.
 
-Choose **Individual** to save just the photo shown or **Save all** for one clean 600 × 600 PNG per selection. Print counts and spares don’t apply. If your browser blocks multiple downloads, open **Missing files? Save separately** and choose the missing photos.
+Choose **Individual** to save just the photo shown or **Save all** for one clean 600 × 600 file per selection. Print counts and spares don’t apply. If your browser blocks multiple downloads, open **Missing files? Save separately** and choose the missing photos.
 
 Import limits are 32 MiB, 25 megapixels and 8,192 pixels per side. Your phone may supply a compatible JPEG instead of the original. If the browser can’t open the file or verify its colors, use your device’s photo editor to export a high-quality JPEG copy in sRGB, without filters or retouching. Keep the original. No upload or online converter is needed.
 

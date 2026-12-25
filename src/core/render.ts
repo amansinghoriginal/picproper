@@ -37,6 +37,20 @@ export function checkRaster(pixels: ImageData, { width, height }: Size) {
   return pixels;
 }
 
+export async function decodePrint(file: Blob, size: Size, signal?: AbortSignal) {
+  const image = await createImageBitmap(file);
+  try {
+    signal?.throwIfAborted();
+    const { width, height } = size;
+    if (image.width !== width || image.height !== height) throw new Error("Unexpected print size");
+    const context = surface(size);
+    context.drawImage(image, 0, 0);
+    return checkRaster(context.getImageData(0, 0, width, height), size).data;
+  } finally {
+    image.close();
+  }
+}
+
 function checkSource(
   original: ImageBitmap,
   { forward, inverse }: Extract<CropResult, { ok: true }>,

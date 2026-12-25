@@ -44,9 +44,11 @@ export interface Photo extends Revision {
 }
 
 export type Item = Photo | { readonly id: number; readonly loading: true };
+export type PrintFormat = "PNG" | "JPEG";
 
 interface State {
   readonly age: Age;
+  readonly format: PrintFormat;
   readonly items: readonly Item[];
   readonly photo?: Photo;
   readonly pending: boolean;
@@ -56,6 +58,7 @@ interface State {
 
 const empty: State = Object.freeze({
   age: "Adult",
+  format: "PNG",
   items: Object.freeze([]),
   pending: false,
   notices: Object.freeze([]),
@@ -333,6 +336,10 @@ export class PhotoSession {
       const approval = !item.loading && item.review?.approval;
       return approval && this.isApproved(approval) ? [approval] : [];
     });
+  }
+
+  setFormat(format: PrintFormat) {
+    if (format !== this.#state.format) this.#update({ format });
   }
 
   setCopies(approval: Approval, copies: number) {

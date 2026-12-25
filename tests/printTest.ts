@@ -45,6 +45,37 @@ export async function alignSquareChart(page: Page) {
   await page.getByRole("button", { name: "Confirm four points" }).click();
 }
 
+// Trace the actual bitmap drawn to the visible canvas back to its Blob, not just the link.
+export async function tracePreview(page: Page) {
+  const preview = await page.evaluateHandle(() => {
+    const sources = new WeakMap<ImageBitmap, Blob>();
+    let displayed: Blob | undefined;
+    window.createImageBitmap = new Proxy(window.createImageBitmap, {
+      async apply(target, receiver, args) {
+        const bitmap = await Reflect.apply(target, receiver, args);
+        if (args[0] instanceof Blob) sources.set(bitmap, args[0]);
+        return bitmap;
+      },
+    });
+    const drawing = CanvasRenderingContext2D.prototype;
+    drawing.drawImage = new Proxy(drawing.drawImage, {
+      apply(target, receiver, args) {
+        if (receiver.canvas.isConnected) displayed = sources.get(args[0]);
+        return Reflect.apply(target, receiver, args);
+      },
+    });
+    return async () => {
+      if (!displayed) throw new Error("Missing preview bytes");
+      return { type: displayed.type, bytes: [...new Uint8Array(await displayed.arrayBuffer())] };
+    };
+  });
+  return async (type: string) => {
+    const result = await preview.evaluate((read) => read());
+    expect(result.type).toBe(type);
+    return Buffer.from(result.bytes);
+  };
+}
+
 export function stallDecode(page: Page) {
   return page.evaluateHandle(() => {
     let release = () => {};
