@@ -2,6 +2,8 @@
 
 Test the [user journey](product.md) and [privacy boundary](architecture.md), not implementation details. These are planned checks. Do not claim a check passes until it runs against the relevant build.
 
+See [evaluating suggestions and photo checks](evaluation.md) for the small synthetic PR suite, its reference drawings and the separate process for measuring real changes.
+
 ## Every pull request
 
 Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. `npm test` runs the [synthetic geometry tests](../tests/geometry.unit.ts) with Node’s built-in test runner (`npm run test:core`) before the browser suite.
