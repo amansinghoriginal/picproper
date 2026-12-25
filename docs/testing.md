@@ -22,6 +22,16 @@ The [photo checks](../tests/photo.spec.ts) exercise startup gating, deliberately
 - Exercise Chromium, WebKit and Firefox with Playwright. Cover single and batch imports, manual fallback, reset, skip, warning overrides, stale approvals, invalid files and downloads. Check keyboard and touch alternatives as well as automated accessibility results.
 - Independently decode PNG and JPEG outputs. Verify [dimensions and guides](photo-rules.md), color, duplicate tiles and absence of optional metadata. Seed inputs with fake private tags. Do not use personal photos in tests, traces or reports.
 
+## Phone originals
+
+Run `npx playwright test tests/phone.spec.ts` after building. These checks measure native support independently, then require either an upright preview and a verified 600 × 600 sRGB PNG or local recovery. They also substitute a decoder that ignores color, simulate a missing HEIC codec offline and reject malformed, oversized, sequence and unknown-color inputs.
+
+The [inline charts](../src/core/colorCharts.ts) and [test grid](../tests/gridChart.ts) are original synthetic data under the project license. Four flat Display P3 quadrants, in reading order, are `(200,100,50)`, `(120,200,80)`, `(60,100,200)` and `(225,190,85)`. Linearize with the sRGB transfer function, convert P3 through D65 XYZ to sRGB, then encode and round: `(215,93,31)`, `(89,203,56)`, `(45,101,207)`, `(232,188,60)`. Allow five levels per channel for lossy encoding and native rounding. A clockwise quarter turn puts the blue patch at top left.
+
+To reproduce the references, expand the quadrants without interpolation to 192 × 128 or 1536 × 1024 for the grid. The original RGB matrix profile uses D50-adapted P3 colorants and ICC type 3 sRGB curves; it can be extracted from the chart’s JPEG `ICC_PROFILE` segment. PNG and JPEG were encoded with Pillow 13.0.0 (JPEG quality 98). For HEIC, set EXIF orientation 6 on the PNG and convert with macOS 27.3 `sips -s format heic -s formatOptions 96 chart.png --out chart.heic`. The NCLX variant replaces the ICC `colr` with full-range 12/13/6, adjusting container lengths and item offsets. No fixture-generation tools are required to build or test.
+
+**Hardware check still required:** On an iPhone, use Safari and Chrome to pick the same non-personal, rotated Display P3 HEIC from both Photos and Files. Record iOS and browser versions, picker route, original versus compatible format supplied, upright corners, exported sRGB swatches and any recovery steps. Compare a malformed copy and an unsupported browser, retry a locally exported high-quality sRGB JPEG and verify the original is unchanged. Record only synthetic evidence. Desktop WebKit is not a substitute.
+
 ## Privacy checks
 
 After [local setup](../README.md#run-locally), run `npm run build` and `npx playwright test tests/privacy.spec.ts tests/photo.spec.ts`. This serves `dist/`, not the development server. Use generated inputs only. Leave traces, screenshots and videos off. Never publish raw logs.

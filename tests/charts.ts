@@ -14,7 +14,7 @@ export function chunk(name: string, data: Buffer) {
   return Buffer.concat([uint32(data.length), body, uint32(crc32(body))]);
 }
 
-function orientationTag(orientation: number, little = true) {
+export function orientationTag(orientation: number, little = true) {
   const bytes = Buffer.alloc(26);
   const tiff = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   tiff.setUint16(0, little ? 0x4949 : 0x4d4d);

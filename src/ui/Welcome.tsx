@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { photoAccept } from "../core/photo";
 import { ages, photoTips } from "../profiles/usPassportPrint";
 import { PhotoSession } from "../session/PhotoSession";
 import { Align } from "./Align";
@@ -150,7 +151,7 @@ export function Welcome() {
             disabled={!ready}
             ref={picker}
             type="file"
-            accept="image/jpeg,image/png"
+            accept={photoAccept}
             autoComplete="off"
             aria-label="Photo file"
             onChange={({ currentTarget }) => {
@@ -182,7 +183,7 @@ export function Welcome() {
                   : review
                     ? null
                     : "Photo ready"
-                : "JPEG or PNG · One photo at a time"}
+                : "JPEG, PNG or supported HEIC/HEIF · One photo at a time"}
           </p>
           {error && <p role="alert">{error}</p>}
           {(photo || pending) && (

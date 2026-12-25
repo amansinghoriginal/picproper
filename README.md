@@ -20,7 +20,7 @@ PicProper is independent of the U.S. Department of State. Check the [official ph
 
 ## Run locally
 
-Choose Adult, Child or Baby for photo tips, then open one JPEG or still PNG. Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons for a closer look.
+Choose Adult, Child or Baby for photo tips, then open one JPEG, still PNG or [supported HEIC/HEIF](docs/architecture.md#phone-originals-and-color). Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons for a closer look.
 
 Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks; removing the photo starts over. A failed replacement leaves the current photo and marks intact.
 
@@ -28,7 +28,9 @@ Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the 
 
 Check the sheet preview and select **Save PNG**. Look in your browser’s downloads for `picproper-4x6.png`. Order a standard 4 × 6 inch print without cropping or scaling. Before cutting, measure the black line below the photos: it should be exactly one inch. Open **Printing tips** for details.
 
-Import limits are 32 MiB, 25 megapixels and 8,192 pixels per side. If needed, save a smaller copy or convert another format locally. For the production privacy restrictions, use the built app (`npm run build` then `npx vite preview`); the development server uses a live connection for updates.
+Import limits are 32 MiB, 25 megapixels and 8,192 pixels per side. Your phone may supply a compatible JPEG instead of the original. If the browser can’t open the file or verify its colors, use your device’s photo editor to export a high-quality JPEG copy in sRGB, without filters or retouching. Keep the original. No upload or online converter is needed.
+
+For the production privacy restrictions, use the built app (`npm run build` then `npx vite preview`); the development server uses a live connection for updates.
 
 Use Node.js 24.24.0 with its bundled npm 11.21.3. With nvm, run `nvm install` in the checkout. Then run:
 
