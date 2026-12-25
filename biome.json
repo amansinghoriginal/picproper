@@ -4,6 +4,7 @@
       "**",
       "!!**/dist",
       "!!**/.vite",
+      "!!**/.models",
       "!!**/*.md",
       "!!**/test-results",
       "!!**/playwright-report",

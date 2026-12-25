@@ -8,6 +8,8 @@ The single script needs no module-preload polyfill. Rolldown still emits a small
 
 The logo, icons and synthetic portraits are original project SVGs. Text uses system fonts. The app loads its script, stylesheet and mark locally; following the GitHub link is a user-initiated navigation. There are no remote assets, model files or telemetry services.
 
+The [local landmark preparation experiment](models.md) has a separate asset and rights inventory. It is not part of `npm ci`, the app build or the manual workflow.
+
 ## Build and verification only
 
 The [manifest](../package.json) pins the Node.js and npm pair and all direct packages. The [lockfile](../package-lock.json) records exact versions, SHA-512 archive integrity and licenses, including optional platform binaries. Registry URLs are omitted so a contributor's registry mirror does not become a build requirement. [npm configuration](../.npmrc) disables dependency install scripts.
