@@ -301,6 +301,77 @@ test("approvals follow import order, not review order, and cannot cross photos",
   });
 });
 
+test("reopening a pending review shares only the unchanged in-flight crop", async ({ page }) => {
+  const results = await page.evaluate(
+    async (bytes) => {
+      const source = new Blob([new Uint8Array(bytes)]);
+      const decode = window.createImageBitmap;
+      const outcomes = [];
+      for (const action of ["return", "leave", "edit", "remove"]) {
+        const session = new window.sessionModule.PhotoSession();
+        await session.select(source);
+        const initial = session.snapshot().photo;
+        if (!initial) throw new Error("Missing photo");
+        session.place("leftEye", { x: 600, y: 700 });
+        session.place("rightEye", { x: 1000, y: 700 });
+        session.place("crown", { x: 800, y: 320 });
+        session.place("chin", { x: 800, y: 1120 });
+        const images: ImageBitmap[] = [];
+        let release = () => {};
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let started = () => {};
+        const paused = new Promise<void>((resolve) => {
+          started = resolve;
+        });
+        window.createImageBitmap = new Proxy(decode, {
+          async apply(target, receiver, args) {
+            const image = await Reflect.apply(target, receiver, args);
+            images.push(image);
+            if (images.length === 1) {
+              started();
+              await gate;
+            }
+            return image;
+          },
+        });
+        session.confirmMarks();
+        await paused;
+        for (let i = 0; i < 3; i++) {
+          session.open();
+          session.open(initial.id);
+        }
+        if (action === "leave") session.open();
+        if (action === "edit") session.adjust({ horizontal: 3 });
+        if (action === "remove") session.remove(initial.id);
+        release();
+        // Drain the serial queue with a stale revision, without another decode.
+        await session.withOriginal(initial, () => {});
+        if (action === "leave") {
+          session.open(initial.id);
+          await session.withOriginal(initial, () => {});
+        }
+        window.createImageBitmap = decode;
+        const { photo } = session.snapshot();
+        const canvas = photo?.review?.pixels?.canvas;
+        outcomes.push([action, images.length, canvas?.width, photo?.review?.framing.horizontal]);
+        session.reset();
+        if (initial.preview.width || canvas?.width || images.some((image) => image.width))
+          throw new Error("Retained pixels");
+      }
+      return outcomes;
+    },
+    [...png(1, 1600, 1600).buffer],
+  );
+  expect(results).toEqual([
+    ["return", 1, 600, 0],
+    ["leave", 2, 600, 0],
+    ["edit", 2, 600, 3],
+    ["remove", 1, undefined, undefined],
+  ]);
+});
+
 test("late renders and transparent originals cannot supply pixels or approval", async ({
   page,
 }) => {

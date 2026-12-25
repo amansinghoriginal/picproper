@@ -98,6 +98,7 @@ export class PhotoSession {
   #listeners = new Set<() => void>();
   #sources = new Map<number, PhotoSource>();
   #imports = new Map<number, Blob>();
+  #rendering = new WeakSet<Review>();
   #replacement?: number;
   #active?: { id: number; image: ImageBitmap };
   #selection = 0;
@@ -259,6 +260,9 @@ export class PhotoSession {
   }
 
   async #render(photo: Photo, review: Review) {
+    // Navigation preserves the review object; edits and retries replace it.
+    if (this.#rendering.has(review)) return;
+    this.#rendering.add(review);
     let result: Review;
     try {
       const tile = await this.withOriginal(photo, (image) => renderTile(image, review.crop));
@@ -273,6 +277,8 @@ export class PhotoSession {
             ? error.message
             : "Couldn’t show the crop. Try again or choose another photo.",
       };
+    } finally {
+      this.#rendering.delete(review);
     }
     this.#replace({ ...photo, review: result });
   }
