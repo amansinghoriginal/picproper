@@ -18,14 +18,15 @@ function chunk(name: string, payload: Uint8Array) {
   return bytes;
 }
 
-async function encode({ width, height }: Size, rgba: Uint8ClampedArray) {
+async function encode({ width, height }: Size, rgba: Uint8ClampedArray, signal?: AbortSignal) {
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
   view.setUint32(0, width);
   view.setUint32(4, height);
   header.set([8, 2], 8); // RGB8, no interlace or optional chunks.
 
-  const compressed = await compressRows({ width, height, rgba });
+  const compressed = await compressRows({ width, height, rgba }, signal);
+  signal?.throwIfAborted();
   return new Blob(
     [
       Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
@@ -37,8 +38,9 @@ async function encode({ width, height }: Size, rgba: Uint8ClampedArray) {
   );
 }
 
-async function inspect(file: Blob, { width, height }: Size) {
+async function inspect(file: Blob, { width, height }: Size, signal?: AbortSignal) {
   const data = new DataView(await file.arrayBuffer());
+  signal?.throwIfAborted();
   if (
     file.type !== "image/png" ||
     data.byteLength !== file.size ||
@@ -78,12 +80,13 @@ async function inspect(file: Blob, { width, height }: Size) {
   if (!pixels.length || read("IEND").length || offset !== data.byteLength) {
     throw new Error("Unexpected PNG data");
   }
-  await checkPngRows(data, [pixels]);
+  await checkPngRows(data, [pixels], signal);
 }
 
-async function compare(file: Blob, size: Size, expected: Uint8ClampedArray) {
+async function compare(file: Blob, size: Size, expected: Uint8ClampedArray, signal?: AbortSignal) {
   const image = await createImageBitmap(file);
   try {
+    signal?.throwIfAborted();
     const { width, height } = size;
     if (image.width !== width || image.height !== height) throw new Error("Unexpected PNG size");
     const context = new OffscreenCanvas(width, height).getContext("2d", {
@@ -102,13 +105,16 @@ async function compare(file: Blob, size: Size, expected: Uint8ClampedArray) {
   }
 }
 
-export async function encodePng(pixels: ImageData): Promise<VerifiedPng> {
+export async function encodePng(pixels: ImageData, signal?: AbortSignal): Promise<VerifiedPng> {
   try {
+    signal?.throwIfAborted();
     const size = pixels.width === printTile.width ? printTile : printSheet;
     const expected = checkRaster(pixels, size).data.slice();
-    const file = await encode(size, expected);
-    await inspect(file, size);
-    await compare(file, size, expected);
+    const file = await encode(size, expected, signal);
+    signal?.throwIfAborted();
+    await inspect(file, size, signal);
+    signal?.throwIfAborted();
+    await compare(file, size, expected, signal);
     return file as VerifiedPng;
   } catch {
     throw new PngError("Couldn’t verify the PNG. Try preparing the photo again.");

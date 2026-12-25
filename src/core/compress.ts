@@ -6,7 +6,7 @@ interface Raster {
 
 // Keep both functions self-contained: the same bundled code runs in the Blob
 // worker and, if workers are unavailable, on the page. No imports or loader.
-async function compress({ width, height, rgba }: Raster) {
+async function compress({ width, height, rgba }: Raster, signal?: AbortSignal) {
   const rows = new Uint8Array(height * (1 + width * 3));
   let offset = 0;
   for (let i = 0; i < rgba.length; i += 4) {
@@ -21,7 +21,7 @@ async function compress({ width, height, rgba }: Raster) {
       controller.enqueue(rows);
       controller.close();
     },
-  }).pipeThrough(new CompressionStream("deflate"));
+  }).pipeThrough(new CompressionStream("deflate"), { signal });
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -39,18 +39,25 @@ function serve(pack: typeof compress) {
 
 let worker: Worker | undefined;
 let pending: ((result: unknown) => void) | undefined;
+const cancelled = Symbol();
 
-function stop() {
+function stop(reason: null | typeof cancelled = null) {
   worker?.terminate();
   worker = undefined;
-  pending?.(null);
+  pending?.(reason);
 }
 
-function receive(timeout: number) {
+function cancel() {
+  stop(cancelled);
+}
+
+function receive(timeout: number, signal?: AbortSignal) {
   return new Promise<unknown>((resolve) => {
     const timer = window.setTimeout(stop, timeout);
+    signal?.addEventListener("abort", cancel);
     pending = (result) => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
       pending = undefined;
       resolve(result);
     };
@@ -67,9 +74,9 @@ export async function prepareCompressor() {
       event.preventDefault();
       stop();
     };
-    worker.onmessageerror = stop;
+    worker.onmessageerror = () => stop();
     worker.onmessage = ({ data }) => pending?.(data);
-    window.addEventListener("pagehide", stop, { once: true });
+    window.addEventListener("pagehide", cancel, { once: true });
     if ((await receive(3000)) !== "ready") stop();
   } catch {
     stop();
@@ -78,9 +85,10 @@ export async function prepareCompressor() {
   }
 }
 
-export async function compressRows(raster: Raster) {
-  if (!worker || pending) return compress(raster);
-  const reply = receive(15_000);
+export async function compressRows(raster: Raster, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  if (!worker || pending) return compress(raster, signal);
+  const reply = receive(15_000, signal);
   try {
     // Keep the original snapshot on the page for independent pixel comparison.
     worker.postMessage(raster);
@@ -88,7 +96,9 @@ export async function compressRows(raster: Raster) {
     stop();
   }
   const result = await reply;
+  if (result === cancelled) throw new DOMException("Sheet discarded", "AbortError");
+  signal?.throwIfAborted();
   if (result instanceof Uint8Array) return result;
   stop();
-  return compress(raster);
+  return compress(raster, signal);
 }

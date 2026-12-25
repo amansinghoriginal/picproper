@@ -199,6 +199,53 @@ test("a worker error during export settles on local compression", async ({ conte
   await close();
 });
 
+for (const interruption of ["reset", "pagehide"]) {
+  test(`${interruption} cancels stalled compression without retry or verification`, async ({
+    context,
+  }) => {
+    const { page, check, simulatePagehide } = await openPrivate(
+      context,
+      interruption === "reset" ? subpath : root,
+    );
+    const [worker] = page.workers();
+    if (!worker) throw new Error("No compression worker");
+    await worker.evaluate(() => {
+      Response.prototype.arrayBuffer = () => {
+        Reflect.set(self, "stalled", true);
+        return new Promise(() => {});
+      };
+    });
+    await select(page);
+    await review(page);
+    const work = await page.evaluateHandle(() => {
+      const counts = { retries: 0, decodes: 0 };
+      window.CompressionStream = new Proxy(CompressionStream, {
+        construct(target, args) {
+          counts.retries++;
+          return Reflect.construct(target, args);
+        },
+      });
+      window.createImageBitmap = new Proxy(createImageBitmap, {
+        apply(target, receiver, args) {
+          counts.decodes++;
+          return Reflect.apply(target, receiver, args);
+        },
+      });
+      return counts;
+    });
+    await page.getByRole("button", { name: "Use anyway" }).click();
+    await expect.poll(() => worker.evaluate(() => Reflect.get(self, "stalled"))).toBe(true);
+    if (interruption === "reset") await reset(page);
+    else await simulatePagehide();
+    await expect.poll(() => page.workers().length).toBe(0);
+    await check();
+    expect(await work.jsonValue()).toEqual({ retries: 0, decodes: 0 });
+    expect(await page.evaluate(() => window.workerAudit.replies)).toBe(0);
+    await saveManually(page);
+    await check();
+  });
+}
+
 test("rejects an attempted exit beacon", async ({ context }) => {
   const { page, simulatePagehide } = await openPrivate(context, root);
   await select(page);

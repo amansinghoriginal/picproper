@@ -32,7 +32,7 @@ Run the same journey connected and separately disconnected after startup, at `/`
 
 Use `openPrivate(context, url, offline)` in a fresh context, exercise each new screen on its `page`, call `check()` after each step and finish with `close()` before disposing the context. Require empty file inputs, local and session storage, Cache Storage, IndexedDB and cookies. Between snapshots, also flag `setItem`, opening databases or caches and accessing the origin-private file system. Report failure categories, never captured values. The controls must reject an unapproved lookalike asset, a policy-blocked fetch, an exit beacon, a photo-dependent `beforeunload` write, transient URL and storage changes, logging and saved state.
 
-Require both sheet preparations to receive actual worker results, the worker to remain available during idle and termination on page exit. These local static-host tests do not verify live hosting or offline relaunch. Repeat them with the real service worker and model runtime when added, including interrupted updates and missing models. Never replace an active session.
+Require both sheet preparations to receive actual worker results, the worker to remain available during idle and termination on page exit. Separately stall compression, then reset or simulate page exit. Require termination without a worker reply, page retry or verification decode, followed by a successful new save. These local static-host tests do not verify live hosting or offline relaunch. Repeat them with the real service worker and model runtime when added, including interrupted updates and missing models. Never replace an active session.
 
 ## Major releases and relevant changes
 

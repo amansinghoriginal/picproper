@@ -57,9 +57,11 @@ function* rowSizes(header: DataView) {
 
 // Native decoders can synthesize blank pixels on malformed input. Check the
 // compressed stream without retaining a second full-size pixel buffer.
-export async function checkPngRows(header: DataView, parts: BlobPart[]) {
+export async function checkPngRows(header: DataView, parts: BlobPart[], signal?: AbortSignal) {
   const rows = rowSizes(header);
-  const stream = new Blob(parts).stream().pipeThrough(new DecompressionStream("deflate"));
+  const stream = new Blob(parts)
+    .stream()
+    .pipeThrough(new DecompressionStream("deflate"), { signal });
   let filter = 0;
   for await (const block of stream) {
     while (filter < block.length) {
