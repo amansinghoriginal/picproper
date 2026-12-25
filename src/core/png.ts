@@ -5,13 +5,18 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   return value;
 });
 
-export function checkChunkCrc(data: DataView, start: number, end: number) {
+export function chunkCrc(data: DataView, start: number, end: number) {
   let crc = 0xffffffff;
   for (let i = start + 4; i < end - 4; i++) {
     const index = (crc ^ data.getUint8(i)) & 0xff;
     crc = (crc >>> 8) ^ Number(crcTable[index]);
   }
-  if (~crc >>> 0 !== data.getUint32(end - 4)) throw new Error("Invalid PNG checksum");
+  return ~crc >>> 0;
+}
+
+export function checkChunkCrc(data: DataView, start: number, end: number) {
+  if (chunkCrc(data, start, end) !== data.getUint32(end - 4))
+    throw new Error("Invalid PNG checksum");
 }
 
 // Each Adam7 pass has its own byte-aligned rows, including a filter byte per row.
