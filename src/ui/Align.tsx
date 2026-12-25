@@ -10,6 +10,7 @@ import { fitView, inspect, maxZoom, PhotoBoard } from "./PhotoBoard";
 import "./align.css";
 
 const { marks: order } = usPassportPrint;
+const finding = "Finding eyes and chin… Or mark the left eye center as pictured.";
 const labels = { leftEye: "Left eye", rightEye: "Right eye", crown: "Crown", chin: "Chin" };
 const instructions = {
   leftEye: "Left eye center, as pictured.",
@@ -40,6 +41,9 @@ export function Align({
   const selected =
     choice ?? order.find((name) => !marks[name]) ?? photo.previous?.selected ?? order[0];
   const status = assistant?.status;
+  const checking = status === "checking";
+  const unavailable = `No suggestions. Mark all four points. ${instructions[selected]}`;
+  const startingManually = status === "manual" && !count;
   const manual = () => assistant?.manual();
   const takeover = {
     onPointerDownCapture: manual,
@@ -109,17 +113,20 @@ export function Align({
     <>
       <div className="prompt">
         <h1>Align your photo</h1>
-        <p id="instruction" aria-live="polite">
-          {status === "checking" ? (
-            "Finding eyes and chin… Or mark the left eye center as pictured."
-          ) : status === "suggested" && selected === "crown" && !marks.crown ? (
-            "Check the suggested eyes and chin. Mark the crown at the top of the skull, not the hair."
-          ) : (
-            <>
-              {status === "manual" && !count && "No suggestions. Mark all four points. "}
-              {instructions[selected]}
-            </>
-          )}
+        <p
+          id="instruction"
+          aria-live="polite"
+          data-reserve={checking ? unavailable : startingManually ? finding : undefined}
+        >
+          <span>
+            {checking
+              ? finding
+              : startingManually
+                ? unavailable
+                : status === "suggested" && selected === "crown" && !marks.crown
+                  ? "Check the suggested eyes and chin. Mark the crown at the top of the skull, not the hair."
+                  : instructions[selected]}
+          </span>
         </p>
       </div>
       <div className="workspace" ref={watchWorkspace} {...takeover}>

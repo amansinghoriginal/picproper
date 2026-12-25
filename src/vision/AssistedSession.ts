@@ -64,8 +64,10 @@ export class AssistedSession extends PhotoSession {
 
   // Even aiming a point is a manual decision, before the first edit commits.
   manual() {
-    if (!this.#pending) return;
-    this.#initial.set(this.#pending.photo.preview, null);
+    // A replacement suspends inference but leaves the previous board editable.
+    const { photo } = this.snapshot();
+    if (!photo || this.#initial.has(photo.preview)) return;
+    this.#initial.set(photo.preview, null);
     this.#pending = undefined;
     this.#changed();
   }

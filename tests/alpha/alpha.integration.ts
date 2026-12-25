@@ -7,7 +7,7 @@ import { marker } from "../charts";
 import { drawings, samples } from "../landmarks/build";
 import { audit, probeLandmarks } from "../landmarks/journeys";
 import { serveBuild } from "../offlineServer";
-import { alignSquareChart } from "../printTest";
+import { alignSquareChart, stallDecode } from "../printTest";
 import { inspect } from "../privacy";
 import { readPrintJpeg } from "../readPrintJpeg";
 import { readPrintPng } from "../readPrintPng";
@@ -143,8 +143,13 @@ for (const width of [320, 1280]) {
       await expect(instruction(page)).toHaveText(crown);
       await expect(instruction(page)).toBeInViewport();
       await checkLayout(page);
+      const replacement = await stallDecode(page, true);
+      await page.locator("input[type=file]").setInputFiles(input(2));
+      await expect(button(page, "Cancel")).toBeVisible();
       await button(page, "Chin placed").tap();
       await page.keyboard.press("ArrowRight");
+      await replacement.evaluate((gate) => gate.release());
+      await expect(page.getByText("Your previous photo is still open.")).toBeVisible();
       await button(page, "Reset points").tap();
       await expect(button(page, "Place crown")).toBeFocused();
       await button(page, "Undo").tap();
@@ -233,7 +238,15 @@ test("samples stay manual; batch, changing guidance and start over reuse only th
   }
 });
 
-for (const action of ["aim", "skip", "reset", "timeout"]) {
+for (const action of [
+  "aim",
+  "stationary tap",
+  "cancel replacement",
+  "failed replacement",
+  "skip",
+  "reset",
+  "timeout",
+]) {
   test(`late result cannot take over after ${action}`, async ({ page, context }) => {
     const host = await serveBuild("/");
     const problems = await audit(
@@ -244,12 +257,35 @@ for (const action of ["aim", "skip", "reset", "timeout"]) {
       });`,
     );
     try {
+      if (action === "stationary tap") await page.setViewportSize({ width: 540, height: 730 });
       await open(page, host.url);
       const requests = host.control.requests;
       await choose(page, action === "skip" ? [1, 2, 4] : [1]);
       if (action === "skip") await button(page, "Continue with photo 1").click();
       await expect(instruction(page)).toContainText("Finding eyes");
       if (action === "aim") await page.keyboard.press("ArrowLeft");
+      if (action === "stationary tap") {
+        const board = button(page, "Place left eye");
+        const before = await board.boundingBox();
+        if (!before) throw new Error("Missing alignment surface");
+        await page.mouse.move(before.x + before.width * 0.4, before.y + before.height * 0.4);
+        await page.mouse.down();
+        await expect(instruction(page)).toContainText("No suggestions");
+        expect(await board.boundingBox()).toEqual(before);
+      }
+      if (action === "cancel replacement" || action === "failed replacement") {
+        const replacement = await stallDecode(page, action === "failed replacement");
+        await page.locator("input[type=file]").setInputFiles(input(2));
+        await expect(button(page, "Cancel")).toBeVisible();
+        await button(page, "Place left eye").press("ArrowLeft");
+        if (action === "cancel replacement") await button(page, "Cancel").click();
+        else await page.keyboard.press("Enter");
+        await replacement.evaluate((gate) => gate.release());
+        if (action === "failed replacement") {
+          await expect(page.getByText("Your previous photo is still open.")).toBeVisible();
+          await button(page, "Undo").click();
+        }
+      }
       if (action === "skip") {
         await button(page, "Skip photo").click();
         await button(page, "Skip photo").click();
@@ -263,9 +299,17 @@ for (const action of ["aim", "skip", "reset", "timeout"]) {
       await page.evaluate(() => window.staleReply());
       await expect(instruction(page)).toContainText("No suggestions");
       await expect(page.locator(".progress")).toContainText("0 of 4 placed");
-      if (action === "aim") {
-        await page.keyboard.press("Enter");
-        await expect(button(page, "Left eye placed")).toBeVisible();
+      if (action === "stationary tap") {
+        await page.mouse.up();
+        await button(page, "Left eye placed").click();
+        const point = /(\d+) across, (\d+) down/.exec(await page.locator(".progress").innerText());
+        if (!point) throw new Error("Missing position");
+        for (const coordinate of point.slice(1))
+          expect(Math.abs(Number(coordinate) - 240)).toBeLessThanOrEqual(2);
+      } else if (action === "aim" || action === "cancel replacement") {
+        await button(page, "Place left eye").press("Enter");
+        await button(page, "Left eye placed").click();
+        await expect(page.locator(".progress")).toContainText("299 across, 300 down");
       } else await alignSquareChart(page);
       expect(await page.evaluate(() => window.inference.jobs)).toBe(
         action === "skip" || action === "reset" ? 2 : 1,
