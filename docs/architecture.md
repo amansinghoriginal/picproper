@@ -36,6 +36,12 @@ At each rotation the [fitter](../src/core/fit.ts) solves simultaneous limits on 
 
 Pixel comparisons allow the same billionth of a pixel for floating-point error in the fitter and findings. Measurements stay unrounded. Unsuitable framing can trigger warnings; a missing corner or mark blocks the crop.
 
+## Print rendering
+
+For each correction, pass the current `fitCrop` result to `await session.withOriginal(photo, image => renderTile(image, crop))`. The [renderer](../src/core/render.ts) applies `forward` once to the upright original on a transparent sRGB surface and checks every alpha byte before any white background is added. Invalid geometry, incomplete coverage and nonopaque pixels block rendering. Discard stale results (`undefined`), handle errors without falling back to a preview and keep the returned `ImageData` with its revision.
+
+Use `putImageData` to display the clean 600 × 600 tile. Keep overlays separate. `renderSheet(tile)` copies the same pixels twice; `renderSheet(left, right)` places distinct tiles without resampling. Both tile and sheet are opaque 8-bit sRGB `ImageData`. The [pixel checks](../tests/render.spec.ts) verify the [layout](photo-rules.md#output), including the 300-pixel line starting at `(750, 1050)`. Recheck the revision before passing either raster to the encoder.
+
 ## Adding documents
 
 Start with one profile: `us/passport/print`. Age changes guidance, not U.S. print geometry. Keep measurements in their original units and support width and height independently.
