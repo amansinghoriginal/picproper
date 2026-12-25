@@ -28,7 +28,7 @@ export function Gallery({
 }: {
   session: PhotoSession;
   limit: number;
-  onAdd: () => void;
+  onAdd?: () => void;
   onOpen: (id: number, sheet?: boolean) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -50,43 +50,12 @@ export function Gallery({
     <>
       <div className="prompt">
         <h1 tabIndex={-1} ref={heading}>
-          Your photos
+          {onAdd ? "Your photos" : "Sample photos"}
         </h1>
         <p role="status" aria-atomic="true">
           {count} {count === 1 ? "photo" : "photos"} · {selected.length} selected
           {skipped > 0 && ` · ${skipped} skipped`}
           {loading > 0 && ` · Opening ${loading}…`}
-        </p>
-      </div>
-      <div className="placement">
-        {next ? (
-          <button className="choose" type="button" onClick={() => onOpen(next.id)}>
-            Continue with photo {numberOf(next.id)}
-          </button>
-        ) : first ? (
-          <button className="choose" type="button" onClick={() => onOpen(first.id, true)}>
-            {selected.length === 1
-              ? `Preview photo ${numberOf(first.id)}`
-              : `Preview ${selected.length} selected photos`}
-          </button>
-        ) : (
-          !loading && <p>Open a skipped photo to include it again.</p>
-        )}
-        <button
-          className="secondary add"
-          type="button"
-          onClick={onAdd}
-          disabled={count >= limit || !!loading}
-          aria-describedby="allowance"
-        >
-          Add photos
-        </button>
-        <p id="allowance" className="file-note" aria-live="polite">
-          {count > limit
-            ? `All ${count} photos kept. To add more at this width, reduce the batch to fewer than ${limit}.`
-            : count === limit
-              ? `Limit of ${limit} reached. Remove a photo to add another.`
-              : `Up to ${limit} photos at this screen width.`}
         </p>
         {notices.length > 0 && (
           <div role="alert">
@@ -115,20 +84,64 @@ export function Gallery({
                 <span className={item.review?.approval ? "chosen" : "stage"}>{progress(item)}</span>
               )}
             </button>
-            <button
-              type="button"
-              className="secondary remove"
-              aria-label={`Remove photo ${index + 1}`}
-              onClick={() => {
-                session.remove(item.id);
-                heading.current?.focus();
-              }}
-            >
-              Remove
-            </button>
+            {onAdd && (
+              <button
+                type="button"
+                className="secondary remove"
+                aria-label={`Remove photo ${index + 1}`}
+                title={`Remove photo ${index + 1}`}
+                onClick={() => {
+                  session.remove(item.id);
+                  heading.current?.focus();
+                }}
+              >
+                <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            )}
           </li>
         ))}
       </ul>
+      <div className="placement">
+        {next ? (
+          <button className="choose" type="button" onClick={() => onOpen(next.id)}>
+            Continue with photo {numberOf(next.id)}
+          </button>
+        ) : first ? (
+          <button className="choose" type="button" onClick={() => onOpen(first.id, true)}>
+            {selected.length === 1
+              ? `Preview photo ${numberOf(first.id)}`
+              : `Preview ${selected.length} selected photos`}
+          </button>
+        ) : (
+          !loading && <p>Open a skipped photo to include it again.</p>
+        )}
+        {onAdd ? (
+          <>
+            <button
+              className="secondary add"
+              type="button"
+              onClick={onAdd}
+              disabled={count >= limit || !!loading}
+              aria-describedby="allowance"
+            >
+              Add photos
+            </button>
+            <p id="allowance" className="file-note" aria-live="polite">
+              {count > limit
+                ? `All ${count} photos kept. To add more at this width, reduce the batch to fewer than ${limit}.`
+                : count === limit
+                  ? `Limit of ${limit} reached. Remove a photo to add another.`
+                  : `Up to ${limit} photos at this screen width.`}
+            </p>
+          </>
+        ) : (
+          <p className="file-note">
+            Practice with these drawings. Exit the demo to choose your own photos.
+          </p>
+        )}
+      </div>
     </>
   );
 }

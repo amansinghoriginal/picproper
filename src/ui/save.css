@@ -5,12 +5,13 @@
 
 .sheet-mat {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   width: 100%;
   aspect-ratio: 3 / 2;
   background: #e8ecf5;
   border-radius: 1.25rem;
-  padding: clamp(0.875rem, 2.5vw, 2rem);
+  padding: clamp(0.625rem, 2vw, 1.5rem);
   touch-action: pan-y pinch-zoom;
   user-select: none;
 }
@@ -22,7 +23,12 @@
 }
 
 .sheet-mat.single canvas {
-  width: min(68%, 600px);
+  width: min(100%, 55svh, 600px);
+}
+
+.sheet-mat.single {
+  aspect-ratio: auto;
+  min-height: min(55svh, 600px);
 }
 
 .pagination {
@@ -81,6 +87,7 @@
 .review-links {
   display: flex;
   gap: 0.25rem;
+  margin-block: 0.25rem;
 }
 
 .print-option {
@@ -111,16 +118,13 @@
   outline-offset: 2px;
 }
 
-@media (min-width: 761px) and (min-height: 560px) {
-  .prints {
-    position: sticky;
-    top: 1rem;
-    align-self: start;
-  }
-}
-
 @media (max-width: 760px) {
-  .editing:has(.sheet-mat) .prompt p {
+  .sheet-mat.single {
+    aspect-ratio: 1;
     min-height: 0;
+  }
+
+  .sheet-mat.single canvas {
+    width: 100%;
   }
 }
