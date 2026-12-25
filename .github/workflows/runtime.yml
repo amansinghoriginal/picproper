@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/runtime.yml
       - tools/models/rebuild.py
+      - tools/models/test_rebuild.py
       - tools/models/runtime.sha256
       - tools/models/prepare.py
       - tools/models/assets.json
@@ -21,5 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check inventory and tool selection
+        run: /usr/bin/python3 -B -m unittest discover -s tools/models -p test_rebuild.py
       - name: Compare the plain WASM release and its loader
         run: /usr/bin/python3 -B tools/models/rebuild.py

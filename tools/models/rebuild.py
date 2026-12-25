@@ -19,6 +19,7 @@ SOURCE = WORK / "s"
 BUILD = WORK / "b/wasm_inferencing"
 RELEASE = BUILD / "Release"
 SDK = SOURCE / "cmake/external/emsdk"
+NODE_BIN = SDK / "node/22.16.0_64bit/bin"
 TOOLCHAIN = "aaa43392544d695232b70eda706d751f18980c2a"
 BASE = "ort-wasm-simd-threaded"
 LOADER_SHA256 = "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3"
@@ -76,29 +77,69 @@ def inputs():
     subprocess.run(["tar", "-xzf", "cmake.tar.gz"], cwd=WORK, check=True)
 
 
+def verify_node(cache, env):
+    for key, tool, version in [
+        ("NODE_EXECUTABLE", "node", "v22.16.0"),
+        ("NPM_CLI", "npm", "10.9.2"),
+    ]:
+        expected = str(NODE_BIN / tool)
+        if (
+            f"{key}:FILEPATH={expected}" not in cache.splitlines()
+            or shutil.which(tool, path=env["PATH"]) != expected
+        ):
+            raise ValueError(f"CMake and PATH must both use SDK {tool}")
+        actual = subprocess.check_output([expected, "--version"], env=env, text=True).strip()
+        if actual != version:
+            raise ValueError(f"Unexpected SDK {tool} version: {actual}")
+        print(f"Selected SDK {tool} {actual}", flush=True)
+
+
 def compile_runtime():
     BUILD.parent.mkdir()
     # Reproduce __FILE__ strings without creating or mounting the upstream agent paths.
     env = dict(
         os.environ,
-        PATH=f"{WORK}/cmake-3.28.6-linux-x86_64/bin:/usr/bin:/bin:{os.environ['PATH']}",
+        PATH=f"{NODE_BIN}:{WORK}/cmake-3.28.6-linux-x86_64/bin:/usr/bin:/bin",
         EMCC_CFLAGS=f"-ffile-prefix-map={WORK}=/mnt/azure_nvme_temp/_work/1",
         EMSDK_KEEP_DOWNLOADS="1", npm_config_ignore_scripts="true", npm_config_audit="false",
     )
-    subprocess.run([
+    args = [
         "/usr/bin/python3", SOURCE / "tools/ci_build/build.py",
         "--parallel", "4", "--config", "Release", "--skip_submodule_sync",
         "--build_wasm", "--enable_wasm_simd", "--enable_wasm_threads",
         "--target", "onnxruntime_webassembly", "--skip_tests", "--disable_rtti",
         "--build_dir", BUILD, "--enable_wasm_api_exception_catching", "--wasm_run_tests_in_browser",
-        "--cmake_extra_defines", "FETCHCONTENT_TRY_FIND_PACKAGE_MODE=NEVER",
-        f"CMAKE_EXE_LINKER_FLAGS=-Wl,-Map={WORK}/link.map",
+    ]
+    # ORT installs the SDK during --update. Confirm CMake's selection before compilation.
+    subprocess.run([
+        *args, "--update", "--cmake_extra_defines", "FETCHCONTENT_TRY_FIND_PACKAGE_MODE=NEVER",
+        f"NODE_EXECUTABLE:FILEPATH={NODE_BIN}/node", f"NPM_CLI:FILEPATH={NODE_BIN}/npm",
+        f"CMAKE_EXE_LINKER_FLAGS=-Wl,-Map={WORK}/link.map,--why-extract={WORK}/extracted.tsv",
     ], cwd=BUILD.parent, env=env, check=True)
+    verify_node((RELEASE / "CMakeCache.txt").read_text(), env)
+    subprocess.run([*args, "--build"], cwd=BUILD.parent, env=env, check=True)
+    return env
+
+
+def extracted_members(report):
+    rows = report.splitlines()
+    if not rows or rows[0] != "reference\textracted\tsymbol":
+        raise ValueError("Invalid wasm-ld extraction report")
+    members = set()
+    for row in rows[1:]:
+        _, member, _ = row.split("\t", 2)
+        if re.fullmatch(r".+\.a\([^)]+\.o\)", member) and not member.endswith(".lto.o)"):
+            members.add(member)
+    archives = {Path(member.split("(")[0]).name for member in members}
+    dependencies = {"libre2.a", "libonnx.a", "libonnx_proto.a", "libprotobuf-lite.a", "libprotobuf.a"}
+    if not any(name.startswith("libonnxruntime_") for name in archives) or archives.isdisjoint(dependencies):
+        raise ValueError("Missing ORT or dependency archive members before LTO")
+    return members
 
 
 def inventory():
-    # The link map sees only selected object contributions. Compiler dependency
-    # files also see header-only code, conservatively including unused definitions.
+    # Full LTO can collapse many selected archive members into one synthetic map entry.
+    members = extracted_members((WORK / "extracted.tsv").read_text())
     link = (WORK / "link.map").read_text()
     objects = set(re.findall(r"(\S+\.a\([^\s()]+\.o\)|\S+\.o):\(", link))
     inputs = set()
@@ -108,7 +149,9 @@ def inventory():
     if not objects or not any(path.endswith("EigenNonBlockingThreadPool.h") for path in inputs):
         raise ValueError("Incomplete link map or compiler dependencies")
 
-    archives = Counter(Path(obj.split("(")[0]).name for obj in objects)
+    for label, entries in [("pre-LTO archive members", members), ("post-LTO map objects", objects)]:
+        counts = Counter(Path(obj.split("(")[0]).name for obj in entries)
+        print(label, dict(sorted(counts.items())))
     groups = Counter()
     for path in sorted(inputs):
         source = Path(path)
@@ -119,8 +162,7 @@ def inventory():
         else:
             group = "ORT" if source.is_relative_to(SOURCE) else "generated"
         groups[group] += 1
-    for label, counts in [("linked objects", archives), ("source/header paths", groups)]:
-        print(label, dict(sorted(counts.items())))
+    print("source/header paths", dict(sorted(groups.items())))
     for marker in ("EigenNonBlockingThreadPool.h", "third_party/utf8_range/", "util/rune.cc"):
         print("compiler inputs matching", marker, sum(marker in path for path in inputs))
     notices = set()
@@ -130,15 +172,18 @@ def inventory():
                 notices.add(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path}")
     if not notices:
         raise ValueError("No third-party notices found")
-    for name, entries in [("objects", objects), ("inputs", inputs), ("notices", notices)]:
+    for name, entries in [
+        ("members", members), ("objects", objects), ("inputs", inputs), ("notices", notices)
+    ]:
         listing = "\n".join(sorted(entries)).replace(str(WORK), ".").encode()
         (WORK / f"{name}.txt").write_bytes(listing)
         print(name, len(entries), hashlib.sha256(listing).hexdigest())
 
 
-def compare():
+def compare(env):
     filename = subprocess.check_output(
-        ["npm", "pack", "--ignore-scripts", "--silent", ORT_PACKAGE], cwd=WORK, text=True
+        [NODE_BIN / "npm", "pack", "--ignore-scripts", "--silent", ORT_PACKAGE],
+        cwd=WORK, env=env, text=True,
     ).strip()
     package = WORK / filename
     checked(ORT_PACKAGE, package.read_bytes(), ORT_SHA256)
@@ -163,5 +208,4 @@ if __name__ == "__main__":
         raise SystemExit("Use a disposable x86-64 Linux checkout")
     WORK.mkdir(parents=True)
     inputs()
-    compile_runtime()
-    compare()
+    compare(compile_runtime())
