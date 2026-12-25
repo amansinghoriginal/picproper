@@ -1,10 +1,13 @@
 import { printTile, usPassportPrint } from "../profiles/usPassportPrint";
-import type { CropResult, Size } from "./geometry";
+import { edgeTolerance } from "./fit";
+import { type CropResult, mapPoint, type Size } from "./geometry";
 
 const { pixelsPerInch } = usPassportPrint.preferences;
 export const printSheet = { width: 6 * pixelsPerInch, height: 4 * pixelsPerInch } as const;
 
 export class RenderError extends Error {}
+
+const uncovered = "The crop has empty or transparent areas. Adjust it or choose another photo.";
 
 function surface({ width, height }: Size) {
   const context = new OffscreenCanvas(width, height).getContext("2d", {
@@ -29,18 +32,77 @@ function checked(pixels: ImageData, { width, height }: Size) {
     throw new RenderError("Couldn’t verify the photo’s size or color. Try again.");
   }
   for (let i = 3; i < data.length; i += 4) {
-    if (data[i] !== 255) {
-      throw new RenderError(
-        "The crop has empty or transparent areas. Adjust it or choose another photo.",
-      );
-    }
+    if (data[i] !== 255) throw new RenderError(uncovered);
   }
   return pixels;
+}
+
+function checkSource(
+  original: ImageBitmap,
+  { forward, inverse }: Extract<CropResult, { ok: true }>,
+) {
+  const corners = [
+    { x: 0, y: 0 },
+    { x: printTile.width, y: 0 },
+    { x: 0, y: printTile.height },
+    { x: printTile.width, y: printTile.height },
+  ].map((point) => mapPoint(inverse, point));
+  function bounds(axis: "x" | "y") {
+    const coordinates = corners.map((point) => point[axis]);
+    return [
+      Math.floor(Math.min(...coordinates) + edgeTolerance),
+      Math.ceil(Math.max(...coordinates) - edgeTolerance),
+    ] as const;
+  }
+  const [left, right] = bounds("x");
+  const [top, bottom] = bounds("y");
+  if (
+    left < 0 ||
+    top < 0 ||
+    right > original.width ||
+    bottom > original.height ||
+    left >= right ||
+    top >= bottom
+  ) {
+    throw new RenderError(uncovered);
+  }
+
+  // Downsampling can skip even a fully transparent stripe. Inspect 1:1 bands
+  // (at most 2 MiB each at the import limit), replacing rather than blending.
+  const width = right - left;
+  const band = surface({ width, height: Math.min(64, bottom - top) });
+  band.globalCompositeOperation = "copy";
+  const radiusX = (Math.abs(forward.a) + Math.abs(forward.c)) / 2;
+  const radiusY = (Math.abs(forward.b) + Math.abs(forward.d)) / 2;
+  for (let y = top; y < bottom; y += band.canvas.height) {
+    const rows = Math.min(band.canvas.height, bottom - y);
+    band.drawImage(original, left, y, width, rows, 0, 0, width, rows);
+    const { data } = band.getImageData(0, 0, width, rows);
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] === 255) continue;
+      // The bounds test both source axes. Also require overlap on both tile
+      // axes, including partial pixels but excluding the rotated waste corners.
+      const index = (i - 3) / 4;
+      const center = mapPoint(forward, {
+        x: left + (index % width) + 0.5,
+        y: y + Math.floor(index / width) + 0.5,
+      });
+      if (
+        center.x + radiusX > edgeTolerance &&
+        center.x - radiusX < printTile.width - edgeTolerance &&
+        center.y + radiusY > edgeTolerance &&
+        center.y - radiusY < printTile.height - edgeTolerance
+      ) {
+        throw new RenderError(uncovered);
+      }
+    }
+  }
 }
 
 /** Pass the upright bitmap borrowed from PhotoSession.withOriginal, never a preview. */
 export function renderTile(original: ImageBitmap, crop: CropResult) {
   if (!crop.ok) throw new RenderError("Check the marks and framing before using this photo.");
+  checkSource(original, crop);
   const context = surface(printTile);
   context.setTransform(crop.forward);
   context.imageSmoothingQuality = "high";

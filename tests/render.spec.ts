@@ -232,3 +232,54 @@ test("invalid geometry or one nonopaque pixel blocks printing before compositing
     wrongSize: true,
   });
 });
+
+test("downsampling cannot hide gaps in the original rotated crop footprint", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { PhotoSession, crop, fitCrop, renderTile, RenderError } = window.printTest;
+    const source = new OffscreenCanvas(2400, 2400);
+    const context = source.getContext("2d");
+    if (!context) throw new Error("No chart surface");
+    context.fillRect(0, 0, 2400, 2400);
+    context.clearRect(1199, 0, 2, 2400);
+    const session = new PhotoSession();
+    await session.select(await source.convertToBlob());
+    const photo = session.snapshot().photo;
+    if (!photo) throw new Error("No chart");
+    const full = fitCrop({
+      source: photo,
+      age: "Adult",
+      marks: {
+        leftEye: { x: 880, y: 960 },
+        rightEye: { x: 1520, y: 960 },
+        crown: { x: 1200, y: 240 },
+        chin: { x: 1200, y: 1680 },
+      },
+    });
+    function accepted(image: ImageBitmap, frame: typeof full) {
+      if (!frame.ok) throw new Error("Unexpected geometry failure");
+      try {
+        renderTile(image, frame);
+        return true;
+      } catch (error) {
+        if (!(error instanceof RenderError)) throw error;
+        return false;
+      }
+    }
+    const stripe = await session.withOriginal(photo, (image) => accepted(image, full));
+    session.reset();
+    const rotated = crop(source, { rotation: 45, scale: 0.375 });
+    context.fillRect(1199, 0, 2, 2400);
+    // Inside the diamond's bounding box but entirely outside the photo.
+    context.clearRect(88, 88, 128, 128);
+    const outside = await createImageBitmap(source);
+    const allowed = accepted(outside, rotated);
+    outside.close();
+    // The edge x + y = 3531.37 crosses this pixel, but not its center.
+    context.clearRect(1800, 1731, 1, 1);
+    const edge = await createImageBitmap(source);
+    const overlapping = accepted(edge, rotated);
+    edge.close();
+    return { stripe, allowed, overlapping };
+  });
+  expect(result).toEqual({ stripe: false, allowed: true, overlapping: false });
+});
