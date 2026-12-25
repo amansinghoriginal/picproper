@@ -3,6 +3,7 @@ import { type Frame, fitCrop, type Size } from "../src/core/geometry";
 export { encodeJpeg, JpegError } from "../src/core/exportJpeg";
 export { encodePng, PngError } from "../src/core/exportPng";
 export { RenderError, renderSheet, renderTile } from "../src/core/render";
+export { assessQuality } from "../src/profiles/usPassportQuality";
 export { PhotoSession } from "../src/session/PhotoSession";
 export { fitCrop };
 

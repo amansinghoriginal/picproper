@@ -1,6 +1,6 @@
 # Evaluating suggestions and photo checks
 
-This is a test of the measurements, not of a model. There are **no photos, human-verified marks, trained detectors or accuracy estimates** here. A drawing can expose a coordinate bug; it cannot establish suitability for passport photos.
+These are synthetic measurements, not model validation. There are **no photos, human-verified marks, trained detectors or photographic accuracy estimates** here. A drawing can expose a coordinate bug; it cannot establish suitability for passport photos.
 
 ## Reproduce the PR checks
 
@@ -9,10 +9,10 @@ After [local setup](../README.md#run-locally), run:
 ```sh
 node tests/evaluation/report.ts
 node --test tests/evaluation.unit.ts
-npx playwright test tests/evaluation.spec.ts
+npx playwright test tests/evaluation.spec.ts tests/quality.spec.ts
 ```
 
-The last command needs the production build and installed test browsers. `npm test` includes both test suites. The [browser check](../tests/evaluation.spec.ts) rasterizes the SVGs offline and samples pixels to check the marks and controlled changes. No test inputs ship with the app.
+The last command needs the production build and installed test browsers. `npm test` includes these suites. The [browser check](../tests/evaluation.spec.ts) rasterizes the SVGs offline and samples pixels to check the marks and controlled changes. The [quality check](../tests/quality.spec.ts) evaluates the [isolated candidate](#final-crop-quality-experiment) on the labeled tiles. No test inputs ship with the app.
 
 The [report](../tests/evaluation/report.ts) submits the **same deliberately wrong answer** to every case: level eyes at (240, 240) and (360, 240), chin at (300, 432), shadow only, pattern unavailable. Cross-check these rows by hand:
 
@@ -39,6 +39,38 @@ Each split has four originals and 27 variants. Each portrait stays with all its 
 Use [`measure(cases(), observe)`](../tests/evaluation/measure.ts). Render each SVG as in the browser check; pass **only pixels** to the candidate. For [#23](https://github.com/amansinghoriginal/picproper/issues/23) use the upright 600 × 600 source. Return `suggestion: { leftEye, rightEye, chin }` in source pixels for one face, `null` for a completed decision not to suggest, or omit it for unavailable results such as timeout. Count a missed suggestion separately from a false suggestion on an unsafe input. Invalid coordinates or coincident eyes are unavailable. For [#24](https://github.com/amansinghoriginal/picproper/issues/24) use the 600 × 600 raster as the final tile, independent of landmark success. Return `quality` with each defect `true` for flagged, `false` for checked and clear, omitted for uncertain or unavailable. Do not convert exceptions to passes.
 
 Rows separate split, age and original versus variant. Each binary row gives all eligible trials, observed errors and unavailable results. The possible error-rate range is `errors / total` through `(errors + unavailable) / total`, not a confidence interval. Only matched positive suggestions contribute point and roll errors. Report count, mean and observed range of Euclidean error divided by **reference** eye distance for each point, and shortest absolute eye-line angle difference in degrees. Absent rows have no observations, not zero error.
+
+## Final crop quality experiment
+
+**Nothing here should interrupt review.** Only the test fixture imports [`assessQuality(tile)`](../src/profiles/usPassportQuality.ts). Keep it off personal photos until [#22](https://github.com/amansinghoriginal/picproper/issues/22) supplies reviewed photographic evidence. It cannot approve, edit or block a photo. The [measurements](../src/core/quality.ts) take only the opaque 600 × 600 sRGB result of `renderTile`, never the original, preview, marks, model output or age. The test crops out a magenta border and compares all bytes before and after measurement.
+
+`advisory` provides a retake suggestion and counts as flagged. `clear` means only that this particular signal was below concern. `uncertain` covers intermediate readings or conflicting sides. `unavailable` covers missing, invalid or uniform tiles, insufficient detail contrast and fully clipped lighting comparisons. The scorer counts both undecided states as unavailable, never clear. Raster validation for printing is separate and still mandatory.
+
+These experimental cutoffs were set on generated controls before scoring the held-out artwork. They are not official rules. The central patches assume a single centered face; they do not locate one. There is no target skin brightness.
+
+| Signal | Measurement and calibration | Advisory / clear |
+| --- | --- | --- |
+| Facial detail | In each inner eye region, compare the strongest four-pixel vertical luma change to the strongest dark feature relative to rows 22 pixels above and below. Require at least three levels of contrast. Sharp controls gave 1, blurred controls about 0.28–0.48. | Both ratios ≤0.5 / both ≥0.75 |
+| Clipping | Fraction of the central 160 × 150 pixels with all channels ≤4 or all ≥251. Controls gave 0, injected highlights over 97%. | ≥25% / ≤5% |
+| Uneven light or shadow | Compare left and right luma sums in five horizontal bands of the same patch, dividing by the brighter side. Controls were symmetric; unilateral darkening gave about 70% difference. | Same side ≥50% darker in at least four bands / within 20% in at least four |
+| Background color | In each outer strip above the shoulders, take the upper median of `255 − min(R,G,B)`. Acceptable controls gave 9–17, injected color 188. | Both ≥80 / both ≤40 |
+| Background variation | In each strip take the largest RGB channel range after trimming 10% at both ends. Controls gave 0, stripes 198. | Both ≥60 / both ≤20 |
+
+### Synthetic results
+
+Run `npx playwright test tests/quality.spec.ts --reporter=list` after building. Each browser checks 75 labeled decisions on 39 tiles, reporting every nonzero error or unavailable row. For **each age and defect**, calibration had zero misses on one positive variant, zero false alarms on one original and one soft-background variant, and zero unavailable results. Additional controls outside the counts cover four fills with faint closed lids, crushed blacks, intermediate lighting, one-sided variation, absent detail and invalid tiles.
+
+Held-out counts below are **misses / false alarms / unavailable**. Each cell has one injected target and one off-white, softened-background control. No original in this split has a quality label. All three engines agreed.
+
+| Drawing | Blur | Clipping | Shadow | Color | Variation |
+| --- | --- | --- | --- | --- | --- |
+| Adult | 0 / 0 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Child | 1 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Baby | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+On the adult blur target the two sides disagreed (possible miss rate 0–1). On the child both ratios looked sharp despite injected blur. A strong unrelated edge can dominate the measurement. Defer blur warnings. Keep the other signals experimental too: small shadows, midtone exposure, localized patterns, hair or a covering in a sampled strip, unusual framing and real camera noise remain unverified. Related drawings are not independent people; these counts cannot establish reliability or fairness across ages or complexions.
+
+One Apple M5 arm64 run with Playwright 1.66.1, three workers: median / p95 milliseconds per tile were **0.68 / 1.16** in Chromium 161.0.8219.4, **0.90 / 2.00** in Firefox 162.0.1 and **0.70 / 1.20** in WebKit 27.2. These are nearest-rank percentiles of 39 batch averages: one untimed call per tile then ten timed calls including raster validation, excluding rendering and test transport. Compare on the same device and build conditions, not against a hard time limit. No phone measurement was made.
 
 ## Broader evaluation before relying on results
 
