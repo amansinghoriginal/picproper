@@ -1,0 +1,205 @@
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import type { Mark, Point } from "../core/geometry";
+import { usPassportPrint } from "../profiles/usPassportPrint";
+import type { Photo, PhotoSession } from "../session/PhotoSession";
+import { fitView, inspect, maxZoom, PhotoBoard } from "./PhotoBoard";
+import "./align.css";
+
+const { marks: order } = usPassportPrint;
+const labels = { leftEye: "Left eye", rightEye: "Right eye", crown: "Crown", chin: "Chin" };
+const instructions = {
+  leftEye: "Mark the left eye center as pictured.",
+  rightEye: "Mark the right eye center as pictured.",
+  crown: "Mark the top of the skull, not the hair.",
+  chin: "Mark the bottom of the chin, not the beard.",
+};
+
+export function Align({
+  photo,
+  session,
+  pending,
+}: {
+  photo: Photo;
+  session: PhotoSession;
+  pending: boolean;
+}) {
+  const { alignment, width, height } = photo;
+  const { marks, state } = alignment;
+  const count = order.filter((name) => marks[name]).length;
+  const [selected, setSelected] = useState<Mark>(order[0]);
+  const [cursor, setCursor] = useState<Point>();
+  const [view, setView] = useState(fitView);
+  const board = useRef<HTMLButtonElement>(null);
+  const position = marks[selected] ??
+    cursor ?? {
+      x: ((0.5 - view.x) * width) / view.zoom,
+      y: ((0.5 - view.y) * height) / view.zoom,
+    };
+
+  useLayoutEffect(() => {
+    board.current?.focus();
+  }, []);
+
+  function select(name: Mark, point?: Point) {
+    setSelected(name);
+    setCursor(undefined);
+    if (point) setView(inspect(photo, point, view.zoom));
+    board.current?.focus();
+  }
+
+  function place(name: Mark, point: Point) {
+    session.place(name, point);
+    const next = order.find((other) => other !== name && !marks[other]);
+    setSelected(!marks[name] && next ? next : name);
+    setCursor(undefined);
+  }
+
+  function move(event: KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const dx = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+    const dy = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+    if (!dx && !dy) return;
+    event.preventDefault();
+    const step = event.shiftKey ? Math.max(1, Math.round(Math.min(width, height) / 20)) : 1;
+    const point = {
+      x: Math.max(0, Math.min(width, position.x + dx * step)),
+      y: Math.max(0, Math.min(height, position.y + dy * step)),
+    };
+    if (marks[selected]) session.place(selected, point);
+    else setCursor(point);
+    setView(inspect(photo, point, view.zoom));
+  }
+
+  return (
+    <>
+      <div className="prompt">
+        <h1>Align your photo</h1>
+        <p id="instruction">{instructions[selected]}</p>
+      </div>
+      <div className="workspace">
+        <PhotoBoard
+          photo={photo}
+          selected={selected}
+          view={view}
+          onView={setView}
+          onPlace={place}
+          cursor={position}
+          ref={board}
+          label={`Place ${labels[selected].toLowerCase()}`}
+          onKeyDown={move}
+        />
+        <div className="tools">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            disabled={view.zoom === 1}
+            onClick={() => setView(inspect(photo, position, view.zoom / 1.5))}
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="Fit photo"
+            disabled={view.zoom === 1}
+            onClick={() => setView(fitView)}
+          >
+            Fit
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            disabled={view.zoom === maxZoom}
+            onClick={() => setView(inspect(photo, position, view.zoom * 1.5))}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            disabled={!photo.previous}
+            onClick={() => {
+              const name = session.undo();
+              if (name) select(name, photo.previous?.marks[name]);
+            }}
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            aria-label="Reset points"
+            disabled={!count}
+            onClick={() => {
+              session.resetMarks(selected);
+              setView(fitView);
+              select(order[0]);
+            }}
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+      <div className="placement">
+        <fieldset>
+          <legend className="visually-hidden">Select a point</legend>
+          <div className="points">
+            {order.map((name, i) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={name === selected}
+                onClick={() => select(name, marks[name])}
+              >
+                <span aria-hidden="true">{i + 1}</span>
+                {labels[name]}
+                {marks[name] && <span aria-hidden="true">✓</span>}
+                <span className="visually-hidden">{marks[name] ? "placed" : "not placed"}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <p role="status" aria-atomic="true" className={`progress ${state}`}>
+          <span className="visually-hidden">
+            {labels[selected]} selected, {marks[selected] ? "placed" : "not placed"}.{" "}
+            {Math.round(position.x)} across, {Math.round(position.y)} down.{" "}
+            {Math.round(view.zoom * 100)}% zoom. {count} of 4 placed.{" "}
+          </span>
+          {state === "placing" && "Tap the photo or use the arrow keys and Enter."}
+          {state === "order" &&
+            "Check the eyes are left to right as pictured, with the crown above their line and the chin below."}
+          {state === "coverage" &&
+            "A square can’t fit around these points. Check the marks or choose a photo with more space."}
+          {state === "ready" && "Check all four points. Select one to move it."}
+          {state === "confirmed" && "Four points confirmed. Moving a point clears confirmation."}
+        </p>
+        {state !== "confirmed" && (
+          <button
+            type="button"
+            className="choose"
+            disabled={pending || state !== "ready"}
+            onClick={() => {
+              session.confirmMarks();
+              board.current?.focus();
+            }}
+          >
+            Confirm four points
+          </button>
+        )}
+        <details>
+          <summary>Where to mark and how to adjust</summary>
+          <p>
+            Go by the left and right sides of the photo. For a baby with closed eyes, mark the
+            middle of each closed eyelid. Estimate the top of the skull beneath hair or headwear.
+            Exclude any beard when marking the chin.
+          </p>
+          <p>
+            Drag a point for a closer look, or select its name and tap again. Pinch to zoom and move
+            the view, or use the zoom buttons. Fit shows the whole photo.
+          </p>
+          <p>
+            On the photo, use arrows to aim and Enter to place. On a placed point, arrows move it
+            one pixel. Hold Shift for larger steps.
+          </p>
+        </details>
+      </div>
+    </>
+  );
+}

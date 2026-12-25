@@ -78,6 +78,47 @@ test("full-size reads are upright, fresh, scoped to a revision and released", as
   });
 });
 
+test("only a valid, current alignment can hand off a confirmed crop", async ({ page }) => {
+  const result = await page.evaluate(
+    async (bytes) => {
+      const session = new window.sessionModule.PhotoSession();
+      await session.select(new Blob([new Uint8Array(bytes)]));
+      const state = () => session.snapshot().photo?.alignment.state;
+      session.place("leftEye", { x: 520, y: 1080 });
+      session.place("rightEye", { x: 1080, y: 1080 });
+      session.place("crown", { x: 800, y: 400 });
+      session.confirmMarks();
+      const missing = state();
+      session.place("chin", { x: 800, y: 2600 });
+      session.confirmMarks();
+      const outside = state();
+      session.place("chin", { x: 800, y: 1360 });
+      const valid = state();
+      session.confirmMarks();
+      const confirmed = session.snapshot().photo;
+      if (confirmed?.alignment.state !== "confirmed") throw new Error("No confirmed crop");
+      const { crop } = confirmed.alignment;
+      session.place("chin", { x: 800, y: 1361 });
+      session.undo();
+      return {
+        missing,
+        outside,
+        valid,
+        restored: state(),
+        headHeight: crop.measurements.headHeight,
+        stale: await session.withOriginal(confirmed, () => true),
+      };
+    },
+    [...png(6, 2560, 1600).buffer],
+  );
+  expect(result.missing).toBe("placing");
+  expect(result.outside).not.toBe("confirmed");
+  expect(result.valid).toBe("ready");
+  expect(result.restored).toBe("ready");
+  expect(result.headHeight).toBeCloseTo(360);
+  expect(result.stale).toBeUndefined();
+});
+
 test("a JPEG with an appended gain map opens only the primary still", async ({ page }) => {
   const primary = (await jpegChart(page))(1).buffer;
   const empty = (await malformedCharts(page)).emptyScan;
