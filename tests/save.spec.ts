@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { marker, png } from "./charts";
+import { marker, phoneChart, png } from "./charts";
+import { readMatchingSheet } from "./phone";
 import { subpath } from "./privacy";
-import { readPrintPng } from "./readPrintPng";
 
 test.use({ hasTouch: true });
 
@@ -34,8 +34,7 @@ async function review(page: Page) {
 }
 
 function checkSheet(bytes: Buffer) {
-  expect(bytes.includes(marker)).toBe(false);
-  const rgb = readPrintPng(bytes, 1800, 1200);
+  const rgb = readMatchingSheet(bytes);
   const half = (color: string) => Buffer.alloc(900, Buffer.from(color, "hex"));
   const top = Buffer.concat([half("ff0000"), half("00ff00")]);
   const bottom = Buffer.concat([half("0000ff"), half("ffff00")]);
@@ -45,12 +44,40 @@ function checkSheet(bytes: Buffer) {
       expect(rgb.subarray(start, start + 1800).equals(y < 300 ? top : bottom)).toBe(true);
     }
   }
-  const ruler = Buffer.alloc(1800 * 3, 255);
-  ruler.fill(0, 750 * 3, 1050 * 3);
-  for (const y of [1050, 1051]) {
-    expect(rgb.subarray(y * 5400, (y + 1) * 5400).equals(ruler)).toBe(true);
-  }
 }
+
+test("offline rehearsal: tap the four chart targets, save and start over", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(subpath);
+  await expect(button(page, "Choose a photo")).toBeEnabled();
+  await page.context().setOffline(true);
+  const input = page.locator("input[type=file]");
+  const chart = phoneChart();
+  await input.setInputFiles(chart);
+  const board = page.getByRole("button", { name: /^Place / });
+  const box = await board.boundingBox();
+  if (!box) throw new Error("Missing chart");
+  for (const [x, y] of [
+    [0.4, 0.42],
+    [0.6, 0.42],
+    [0.5, 0.18],
+    [0.5, 0.66],
+  ] as const) {
+    await board.tap({ position: { x: x * box.width, y: y * box.height } });
+  }
+  await button(page, "Confirm four points").tap();
+  await button(page, "Use this photo").tap();
+  const downloading = page.waitForEvent("download");
+  await button(page, "Save PNG").tap();
+  const download = await downloading;
+  readMatchingSheet(await readFile(await download.path()));
+  await button(page, "Remove photo and start over").tap();
+  await input.setInputFiles(chart);
+  await expect(page.getByRole("status").filter({ hasText: "0 of 4 placed" })).toBeVisible();
+  await expect(button(page, "Undo")).toBeDisabled();
+  await expect(button(page, "Confirm four points")).toBeDisabled();
+  await expect(sheet(page)).toHaveCount(0);
+});
 
 test("offline save downloads exactly the verified sheet shown on screen", async ({ page }) => {
   await review(page);

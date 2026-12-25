@@ -32,6 +32,18 @@ Use `openPrivate(context, url, offline)` in a fresh context, exercise each new s
 
 Extend the checks to worker traffic when workers land. Disconnected editing is not offline relaunch: test that separately once caching exists, including interrupted updates and missing models. Never replace an active session.
 
+## Manual phone check
+
+Use an actual iPhone with Safari and an Android phone with Chrome. The [touch rehearsal](../tests/save.spec.ts) is not device evidence.
+
+1. Run `node tests/phone.ts` in the checkout to create `phone-chart.png`, a four-target chart with synthetic EXIF and comment tags. Copy it and the tested `dist/` unchanged by cable to local, non-synced storage. Set downloads to local storage too. Serve only `dist/` with a trusted on-device static server bound to `127.0.0.1`. Open its loopback URL in the named browser, not a file preview or embedded browser.
+2. Once **Choose a photo** is enabled, stop the server, unplug and enable airplane mode with Wi-Fi off. Keep the tab open. Choose the chart from local files, not a photo library. Record picker or provider limitations separately from app errors.
+3. Tap the center dots in order: left, right, top, bottom. Drag a point to check the magnifier, then select its name and re-tap to correct it. Try zoom and Fit. Check primary actions remain visible and reachable, and use VoiceOver or TalkBack to check names, focus and spoken progress.
+4. **Confirm four points**, inspect the crop at 100%, then **Use this photo** and **Save PNG**. Reopen the actual download offline. Look for all four targets in both copies, cutting guides and a scale line, without editing overlays. Return to the tab, **Remove photo and start over**, then reselect the chart. Expect no marks, undo history, approval or sheet.
+5. Copy the original download back by cable without re-encoding. Run `node tests/phone.ts picproper-4x6.png` with its actual path. Expect `OK`: the [independent reader](../tests/readPrintPng.ts) checks RGB8, 1800 × 1200 pixels, checksums, decoded rows and only IHDR/IDAT/IEND. The [script](../tests/phone.ts) checks for no source marker, identical nonblank 600 × 600 tiles and the 300-pixel line. Check the chart visually too; manual taps vary.
+
+Record model, OS and browser versions, build commit, offline steps, accessibility and file results per device. Share only synthetic findings, not logs or personal files. Leave missing cases open. Link fixes and retest failures before independent review.
+
 ## Major releases and relevant changes
 
 - Compare suggestions to human marks on licensed samples, aiming for 50 distinct photos per age group. Use eye spacing as the default scale for landmark error. Investigate regressions before release.
