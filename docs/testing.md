@@ -6,7 +6,7 @@ Test the [user journey](product.md) and [privacy boundary](architecture.md), not
 
 Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. `npm test` runs the [synthetic geometry tests](../tests/geometry.unit.ts) with Node’s built-in test runner (`npm run test:core`) before the browser suite.
 
-The [welcome checks](../tests/welcome.spec.ts) exercise the production build at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction, reload and network observation. They track attempted requests, policy violations and console output from startup through selection, failed replacement, 61 seconds idle, reset and exit, and inspect storage, caches, cookies and URLs. The one allowed runtime warning is Firefox’s fixed microtask diagnostic on `DecompressionStream` construction, matched in full including the local URL.
+The [welcome checks](../tests/welcome.spec.ts) exercise the production build at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction and reload. The [privacy suite](../tests/privacy.spec.ts) covers startup through shutdown.
 
 The [photo checks](../tests/photo.spec.ts) exercise startup gating, deliberately blocked connection and image requests, all eight JPEG and PNG orientations, malformed inputs and cleanup. The [session checks](../tests/session.spec.ts) also build the session entry point in memory to exercise full-size reads, stale revisions and interrupted decodes in each browser without exposing a test API in the app. They simulate a decoder that ignores PNG EXIF and verify that an empty JPEG scan, bad PNG checksum or invalid row filter leaves the edited revision intact. See [local setup](../README.md#run-locally) and the [dependency inventory](dependencies.md).
 
@@ -18,9 +18,15 @@ The [photo checks](../tests/photo.spec.ts) exercise startup gating, deliberately
 
 ## Privacy checks
 
-1. Observe page and worker traffic during startup, editing, idle, failure, export, reset and shutdown. Allow only approved startup assets. Fail on unexpected attempts, even blocked ones. Wait beyond one minute to catch delayed reporting.
-2. Separately disconnect after initialization and complete the workflow. Test offline relaunch after caching, interrupted updates and missing models. Never replace an active session.
-3. Inspect storage, caches, URLs and logs for test data. Confirm reset and reopening do not restore photos or edits.
+After [local setup](../README.md#run-locally), run `npm run build` and `npx playwright test tests/privacy.spec.ts tests/photo.spec.ts`. This serves `dist/`, not the development server. Use generated inputs only. Leave traces, screenshots and videos off. Never publish raw logs.
+
+The [harness](../tests/privacy.ts) watches a fresh browser context before navigation. Only GETs for the document, built script, stylesheet and logo at the selected mount are allowed during startup. Check the exact build filenames and resource types, not just the origin or a filename pattern. Once selection is enabled, allow no requests. Observe failures, sockets, policy violations, navigation changes, page errors and console output. Only Firefox’s fixed microtask warning on `DecompressionStream` construction is allowed, matched in full including the local URL.
+
+Run the same journey connected and separately disconnected after startup, at `/` and `/picproper/` in Chromium, Firefox and WebKit. Each isolated session selects a PNG with a synthetic filename and metadata marker, tries a corrupt replacement and separately forces the native decoder to reject after validation. The 61-second idle windows overlap. After reset, select again and use `simulatePagehide()` to verify canvas release while policy events are still observable. This clears the photo, so select a fresh one before the real navigation and check for retained state on reopening.
+
+Use `openPrivate(context, url, offline)` in a fresh context, exercise each new screen on its `page`, call `check()` after each step and finish with `close()` before disposing the context. Require empty file inputs, local and session storage, Cache Storage, IndexedDB and cookies. Between snapshots, also flag `setItem`, opening databases or caches and accessing the origin-private file system. Report failure categories, never captured values. The controls must reject an unapproved lookalike asset, a policy-blocked fetch, an exit beacon, a photo-dependent `beforeunload` write, transient URL and storage changes, logging and saved state.
+
+Extend the checks through export and to worker traffic when those land. Disconnected editing is not offline relaunch: test that separately once caching exists, including interrupted updates and missing models. Never replace an active session.
 
 ## Major releases and relevant changes
 
