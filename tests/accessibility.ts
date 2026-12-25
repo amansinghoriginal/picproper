@@ -32,7 +32,9 @@ export async function enlargeText(page: Page) {
 }
 
 export async function checkLayout(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // The root can include a reserved scrollbar gutter that the body cannot use.
+  const root = page.locator("html");
+  expect(await root.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   const scope = (await page.getByRole("dialog").count())
     ? page.getByRole("dialog")
     : page.locator("body");
@@ -47,7 +49,7 @@ export async function checkLayout(page: Page) {
           box.width < 44 ||
           box.height < 44 ||
           box.left < -1 ||
-          box.right > innerWidth + 1 ||
+          box.right > document.documentElement.clientWidth + 1 ||
           node.scrollWidth > node.clientWidth + 2 ||
           node.scrollHeight > node.clientHeight + 2
         )

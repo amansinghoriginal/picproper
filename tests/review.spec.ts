@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { enlargeText, tabTo } from "./accessibility";
+import { checkLayout, enlargeText, tabTo } from "./accessibility";
 import { png } from "./charts";
 import { alignSquareChart, stallDecode } from "./printTest";
 import { subpath } from "./privacy";
@@ -449,7 +449,7 @@ test("review shows original pixels, optional checks and an accessible 100% view"
   await button(page, "Fit crop").tap();
   for (const width of [320, 761, 1366]) {
     await page.setViewportSize({ width, height: 720 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await checkLayout(page);
     await expect(page.getByText(/Crop selected/)).toBeVisible();
   }
   const axe = await new AxeBuilder({ page })
