@@ -59,11 +59,12 @@ function* rowSizes(header: DataView) {
 // compressed stream without retaining a second full-size pixel buffer.
 export async function checkPngRows(header: DataView, parts: BlobPart[], signal?: AbortSignal) {
   const rows = rowSizes(header);
-  const stream = new Blob(parts)
-    .stream()
-    .pipeThrough(new DecompressionStream("deflate"), { signal });
+  const stream = new Blob(parts).stream().pipeThrough(new DecompressionStream("deflate"));
   let filter = 0;
   for await (const block of stream) {
+    // Aborting pipeThrough directly can surface an uncaught AbortError in Firefox.
+    // Exiting the loop cancels the reader at the next in-memory block instead.
+    signal?.throwIfAborted();
     while (filter < block.length) {
       const row = rows.next();
       if (row.done || Number(block[filter]) > 4) throw new Error("Invalid PNG row");
