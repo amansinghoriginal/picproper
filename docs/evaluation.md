@@ -1,6 +1,6 @@
 # Evaluating suggestions and photo checks
 
-These are synthetic measurements, not model validation. There are **no photos, human-verified marks, trained detectors or photographic accuracy estimates** here. A drawing can expose a coordinate bug; it cannot establish suitability for passport photos.
+These are synthetic measurements, not model validation. There are **no photos, human-verified photographic marks or photographic accuracy estimates** here. A drawing can expose a coordinate bug; it cannot establish suitability for passport photos.
 
 ## Reproduce the PR checks
 
@@ -9,7 +9,7 @@ After [local setup](../README.md#run-locally), run:
 ```sh
 node tests/evaluation/report.ts
 node --test tests/evaluation.unit.ts
-npx playwright test tests/evaluation.spec.ts tests/quality.spec.ts
+npx playwright test tests/evaluation.spec.ts tests/landmarks.spec.ts tests/quality.spec.ts
 ```
 
 The last command needs the production build and installed test browsers. `npm test` includes these suites. The [browser check](../tests/evaluation.spec.ts) rasterizes the SVGs offline and samples pixels to check the marks and controlled changes. The [quality check](../tests/quality.spec.ts) evaluates the [isolated candidate](#final-crop-quality-experiment) on the labeled tiles. No test inputs ship with the app.
@@ -39,6 +39,33 @@ Each split has four originals and 27 variants. Each portrait stays with all its 
 Use [`measure(cases(), observe)`](../tests/evaluation/measure.ts). Render each SVG as in the browser check; pass **only pixels** to the candidate. For [#23](https://github.com/amansinghoriginal/picproper/issues/23) use the upright 600 × 600 source. Return `suggestion: { leftEye, rightEye, chin }` in source pixels for one face, `null` for a completed decision not to suggest, or omit it for unavailable results such as timeout. Count a missed suggestion separately from a false suggestion on an unsafe input. Invalid coordinates or coincident eyes are unavailable. For [#24](https://github.com/amansinghoriginal/picproper/issues/24) use the 600 × 600 raster as the final tile, independent of landmark success. Return `quality` with each defect `true` for flagged, `false` for checked and clear, omitted for uncertain or unavailable. Do not convert exceptions to passes.
 
 Rows separate split, age and original versus variant. Each binary row gives all eligible trials, observed errors and unavailable results. The possible error-rate range is `errors / total` through `(errors + unavailable) / total`, not a confidence interval. Only matched positive suggestions contribute point and roll errors. Report count, mean and observed range of Euclidean error divided by **reference** eye distance for each point, and shortest absolute eye-line angle difference in degrees. Absent rows have no observations, not zero error.
+
+## Landmark experiment
+
+Run [the pinned local preparation and integration checks](models.md#reproduce) for these measurements. `npm test` exercises the same [fixture](../tests/landmarks/fixture.tsx) with a [graph double](../tests/landmarks/double.ts), **not** these models. It uses a row of pixels to select fixed tensors for one candidate, no candidate, a clipped box or two separate boxes. The [local suite](../tests/landmarks/journeys.ts) measures the actual worker after closing the first tab and stopping the server. Each engine rasterizes its own copies of the 26 eligible drawings. Both suites check the worker decision, point count and focused prompt against the independent labels. A missed suggestion, false suggestion or unavailable result fails this drawing regression. The local report prints decision counts and mean errors by group (one matched positive per row here). Only failure controls inject replies or suppress worker messages.
+
+In one Apple M5 arm64 run, each engine returned three points on all 12 positive drawings (originals and tilts) and none on all 14 negative drawings (half faces, pairs and no-face controls). No unavailable results. These are **not independent photos**. Even with the expected number of suggestions, the held-out Baby drawing with closed lids had a left-eye error of 0.238–0.256 across browsers. The tilted calibration Baby had a chin error of 0.258–0.259. Both are about a quarter of the reference eye spacing. Always check and correct the points.
+
+Each cell below is **mean (minimum–maximum)** over six positive controls, rounded. Roll is in degrees. No crown measurement.
+
+| Engine and split | Left eye | Right eye | Chin | Roll |
+| --- | --- | --- | --- | --- |
+| Chromium calibration | 0.058 (0.026–0.111) | 0.065 (0.027–0.118) | 0.134 (0.044–0.259) | 2.60 (0.39–4.56) |
+| Chromium held-out | 0.135 (0.051–0.238) | 0.094 (0.022–0.200) | 0.075 (0.047–0.101) | 1.66 (0.43–3.41) |
+| Firefox calibration | 0.059 (0.025–0.116) | 0.059 (0.022–0.108) | 0.133 (0.046–0.259) | 2.53 (0.40–4.06) |
+| Firefox held-out | 0.135 (0.051–0.243) | 0.094 (0.021–0.207) | 0.075 (0.047–0.101) | 1.72 (0.78–3.04) |
+| WebKit calibration | 0.054 (0.033–0.100) | 0.063 (0.023–0.116) | 0.134 (0.049–0.258) | 2.63 (1.57–4.11) |
+| WebKit held-out | 0.138 (0.058–0.256) | 0.099 (0.029–0.220) | 0.074 (0.043–0.105) | 1.45 (0.42–3.51) |
+
+Playwright 1.66.1, one test worker. Startup measures module worker construction through ready, including both warmup inferences but not asset staging or cache reads. Per-drawing time runs from posting preview pixels to the reply, excluding import and UI, using nearest-rank median and p95 across all 26 trials. Some controls stop after the detector. No phone, thermal or peak memory measurement.
+
+| Browser | Startup (ms) | Median / p95 (ms) |
+| --- | ---: | ---: |
+| Chromium 161.0.8219.4 | 226.5 | 4.8 / 11.9 |
+| Firefox 162.0.1 | 242 | 4 / 15 |
+| WebKit 27.2 | 156 | 3 / 13 |
+
+The first fixture’s worker and three binary assets totaled 17,597,204 bytes (6,318,042 compressed separately with Node gzip level 9). A waiting update needs another complete cache. Tests on loopback checked missing and corrupt graphs, damaged waiting assets, offline activation, worker network denials, cancellation, stale replies and cleanup. In all three engines the downloaded individual PNG was byte-identical after correcting actual suggestions to the calibration Adult reference and after manually placing those same points and crown. These tests are not authorization to ship, use personal photos or make quality decisions. [#22](https://github.com/amansinghoriginal/picproper/issues/22) remains required.
 
 ## Final crop quality experiment
 

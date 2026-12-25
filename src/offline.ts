@@ -31,6 +31,10 @@ async function activeWorker(prepare: boolean, signal: AbortSignal) {
 
 // Only startup may register or prepare files. Opening Privacy is a read-only recheck.
 export async function offlineReady(action: "prepare" | "check"): Promise<boolean> {
+  return (await offlineCache(action, null)) === true;
+}
+
+export async function offlineCache(action: "prepare" | "check", model: string | null) {
   if (typeof MessageChannel === "undefined") return false;
   const { port1, port2 } = new MessageChannel();
   const controller = new AbortController();
@@ -49,8 +53,8 @@ export async function offlineReady(action: "prepare" | "check"): Promise<boolean
     // activation have finished. A late registration cannot start a transfer.
     clearTimeout(timer);
     timer = window.setTimeout(() => controller.abort(), 3500);
-    const reply = new Promise<boolean>((resolve) => {
-      port1.onmessage = ({ data }) => resolve(data === true);
+    const reply = new Promise<string | boolean>((resolve) => {
+      port1.onmessage = ({ data }) => resolve(typeof data === "string" ? data : data === true);
     });
     const { id, version: revision } = usPassportPrint;
     worker.postMessage(
@@ -60,7 +64,7 @@ export async function offlineReady(action: "prepare" | "check"): Promise<boolean
         deadline: Date.now() + 3000,
         script: import.meta.url,
         profile: { id, revision },
-        model: null,
+        model,
       },
       [port2],
     );

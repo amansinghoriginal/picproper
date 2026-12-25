@@ -1,6 +1,6 @@
 # Local landmark preparation
 
-**Verification only. Do not publish `.models/`.** Neither the editor nor its build imports these files. The current production policy does not permit compiling WebAssembly. This experiment changes neither that policy nor the manual workflow. It tests conversion, not detection quality, suggestion behavior, worker isolation or suitability for passports.
+**Verification only. Do not publish `.models/`.** Neither the editor nor its build imports these files. The current production policy does not permit compiling WebAssembly. The [separate drawing fixture](#isolated-landmark-integration) tests integration, not suitability for passports.
 
 ## Reproduce
 
@@ -11,9 +11,23 @@ npm ci
 npx playwright install --only-shell chromium firefox webkit
 npm run models:prepare
 npm run models:verify
+npm run build
+npm run models:test
 ```
 
 Only setup and preparation need network access. The [preparer](../tools/models/prepare.py) uses the Python standard library, `npm pack --ignore-scripts` and an isolated, digest-checked `protoc` executable. It installs no packages globally and runs no package scripts. Downloads go in `.models/sources/`. It checks SHA-256 **before** parsing archives, executing the compiler or translating either member. [File pins](../tools/models/assets.json) cover every candidate, reference and notice file. Verification rechecks those bytes before opening any browser. Discard `.models/` to repeat from scratch. Never accept a changed digest just to get a passing run.
+
+## Isolated landmark integration
+
+`npm run models:test` runs the [loopback journeys](../tests/landmarks/journeys.ts) against a separate [drawing-only entry](../tests/landmarks/fixture.tsx) in `.models/tests/`. It rechecks all four candidate pins and bundles the WASM-only JS with the [worker](../src/vision/worker.ts). The graphs and WASM remain separate, unchanged files. No file picker, camera, user-supplied pixels, runtime switch or remote fallback. It uses the ordinary session, alignment, review and verified PNG save path. `npm test` instead uses a [graph double](../tests/landmarks/double.ts) to exercise the same path without models or downloads. Its fixed tensors test mechanics, not detection.
+
+The [fixture build](../tests/landmarks/build.ts) hashes the worker, WASM and both graphs together as the model identity. Require a matching page script, profile and model in the startup handshake. Read only that exact verified cache, rehash each asset before use and transfer buffers to a module Blob worker. The fixture alone permits WebAssembly compilation; no JS evaluation, worker imports or connections. Exercise both graphs on blank pixels before enabling selection, revoke the URL and lock down scripts and worker creation. The normal build still requires `model: null`. No runtime or model assets in `dist/`.
+
+The [experimental decoder](../src/vision/landmarks.ts) uses only an upright preview of the open drawing, not names, age, original file bytes or other photos in a batch. Letterbox into 128 × 128 RGB, decode short-range anchors and require one cluster: top logit at least 0.5, veto a separate box at −0.5 or higher with intersection over union below 0.3. Reject clipped boxes and degenerate eyes. Rotate a square 1.5 times the detected span to the eye line for 256 × 256 mesh input. Require a presence logit of at least 1. Map eye-corner midpoints and chin back to source pixels. Dispose tensors and clear JS arrays; only three suggested points leave the worker. This does not guarantee erasure of underlying browser or WASM allocations. These are conservative implementation choices, not calibrated probabilities, a count of people or a quality check.
+
+An empty decision leaves all points manual. Initialization and each inference have separate three-second deadlines after offline preparation. On failure, timeout, interrupted work, starting over or page exit, terminate the worker rather than creating another one after lockdown. Manual editing and saving remain available; a fresh page is needed to initialize again. [The session](../src/vision/AssistedSession.ts) binds suggestions to the untouched open revision. Aiming or placing a point takes priority. Reset points restores the initial three suggestions if present; it never supplies a crown. Confirmation, framing, approval and output checks are unchanged.
+
+See [drawing results and device cost](evaluation.md#landmark-experiment). Keep all suggestions and automatic quality warnings off personal photos until [#22](https://github.com/amansinghoriginal/picproper/issues/22) and the [broader evaluation](evaluation.md#broader-evaluation-before-relying-on-results) are complete. Review the exact distributed build, notices, corresponding source and device behavior separately before any release.
 
 ## Weight rights and changes
 
@@ -100,4 +114,4 @@ One fresh browser per engine, Apple M5, macOS 27.3, December 25, 2026. Times in 
 | Firefox 162.0.1 | 93 | 250 | 5 / 10 |
 | WebKit 27.2 | 202 | 85 | 7 / 8 |
 
-Playwright fulfills exact loopback GETs from hash-checked memory without starting a server or forwarding requests. Each phase allows one document and four files, once each. Unknown requests, failures and sockets fail verification. After preloading both models and the WASM bytes, the candidate denies connections and installs the [privacy observer](../tests/observePrivacy.ts) before importing ORT. The harness permits WASM compilation but not JS evaluation or workers. Both sessions use CPU WASM with one thread and no proxy. Inference and disposal run offline, with no further requests or console output. This checks these calls only, not delayed behavior, production CSP, mobile startup or the [future worker and offline tests](testing.md#privacy-checks). No real-image evaluation or accuracy claim; [#22](https://github.com/amansinghoriginal/picproper/issues/22) remains separate.
+Playwright fulfills exact loopback GETs from hash-checked memory without starting a server or forwarding requests. Each phase allows one document and four files, once each. Unknown requests, failures and sockets fail verification. After preloading both models and the WASM bytes, the candidate denies connections and installs the [privacy observer](../tests/observePrivacy.ts) before importing ORT. The harness permits WASM compilation but not JS evaluation or workers. Both sessions use CPU WASM with one thread and no proxy. Inference and disposal run offline, with no further requests or console output. This checks these calls only, not delayed behavior, production CSP, mobile startup or the [separate worker and offline tests](#isolated-landmark-integration). No real-image evaluation or accuracy claim; [#22](https://github.com/amansinghoriginal/picproper/issues/22) remains separate.

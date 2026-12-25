@@ -139,7 +139,8 @@ export function Align({
             onClick={() => {
               session.resetMarks(selected);
               setView(fitView);
-              select(order[0]);
+              const restored = session.snapshot().photo?.alignment.marks;
+              select(order.find((name) => !restored?.[name]) ?? order[0]);
             }}
           >
             Reset

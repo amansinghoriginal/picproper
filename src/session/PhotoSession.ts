@@ -231,10 +231,15 @@ export class PhotoSession {
     return photo.previous.selected;
   }
 
-  resetMarks(selected: Mark) {
+  protected replaceMarks(marks: Partial<SavedMarks>, selected?: Mark) {
     const { photo, age } = this.#state;
     if (!photo) return;
-    this.#replace(revised(photo, age, {}, { marks: photo.alignment.marks, selected }));
+    const previous = selected && { marks: photo.alignment.marks, selected };
+    this.#replace(revised(photo, age, marks, previous));
+  }
+
+  resetMarks(selected: Mark) {
+    this.replaceMarks({}, selected);
   }
 
   confirmMarks() {

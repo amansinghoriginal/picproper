@@ -105,7 +105,7 @@ const grant = new Promise((resolve) => {
 async function install() {
   const { version, ...manifest } = build;
   if (
-    manifest.model !== null ||
+    manifest.model !== supportedModel ||
     (await hash(new TextEncoder().encode(JSON.stringify(manifest)))) !== version
   )
     throw new Error("Incompatible build");
@@ -141,7 +141,10 @@ async function previous() {
     const response = await activeManifest(key);
     if (!response) continue;
     const manifest = await response.json();
-    if (manifest.model !== null) continue;
+    // The drawing fixture can recover a different model revision only with
+    // its matching old editor. Manual builds still reject every model.
+    if (supportedModel === null ? manifest.model !== null : typeof manifest.model !== "string")
+      continue;
     const prior = release({ ...manifest, version: key.slice(prefix.length) });
     if (await complete(prior.assets)) return prior;
   }
@@ -270,7 +273,7 @@ async function respond(event) {
     preparing ??= prepare(event.source, data, matches, current).finally(() => {
       preparing = undefined;
     });
-    return (await preparing) && matches;
+    return (await preparing) && matches && (current.model === null || current.cacheName);
   }
   return matches && complete(current.assets);
 }

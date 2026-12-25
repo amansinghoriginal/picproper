@@ -1,7 +1,7 @@
 import { prepareCompressor } from "./core/compress";
 import { offlineReady } from "./offline";
 
-function restrict(content: string) {
+export function restrict(content: string) {
   const policy = document.createElement("meta");
   policy.httpEquiv = "Content-Security-Policy";
   policy.content = content;
