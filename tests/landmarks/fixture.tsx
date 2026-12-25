@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { prepareCompressor } from "../../src/core/compress";
 import { offlineCache } from "../../src/offline";
+import { assessQuality } from "../../src/profiles/usPassportQuality";
 import { restrict } from "../../src/startup";
 import { Align } from "../../src/ui/Align";
 import { Gallery } from "../../src/ui/Gallery";
@@ -26,12 +27,35 @@ function drawing(index: number) {
 
 const root = createRoot(document.getElementById("root") as HTMLElement);
 const worker = new LandmarkWorker();
-const session = new AssistedSession(worker, render);
+const session = new AssistedSession(worker, render, checkDrawing);
 let ready = false;
 let left = false;
 
+// Only this drawing fixture rehearses warnings. Blur missed a held-out
+// target, so even here it stays a human check.
+async function checkDrawing(tile: ImageData) {
+  const warnings: string[] = [];
+  const unavailable: string[] = [];
+  const quality = assessQuality(tile);
+  for (const [key, label] of [
+    ["clipping", "exposure"],
+    ["shadow", "shadows"],
+    ["color", "background color"],
+    ["pattern", "background pattern"],
+  ] as const) {
+    const check = quality[key];
+    if (check.status === "advisory") warnings.push(check.remedy);
+    else if (check.status !== "clear") unavailable.push(label);
+  }
+  const faces = await worker.checkFaces(tile);
+  if (faces === "multiple")
+    warnings.push("Another face may be visible. Reframe or retake with only one person in view.");
+  else if (faces !== "single") unavailable.push("other faces");
+  return { warnings, unavailable };
+}
+
 function Fixture() {
-  const { items, photo, pending } = useSyncExternalStore(session.subscribe, session.snapshot);
+  const { age, items, photo, pending } = useSyncExternalStore(session.subscribe, session.snapshot);
   const [index, select] = useState(1);
   const [view, setView] = useState<"align" | "review" | "save">("align");
   const review = view !== "align" && photo?.review;
@@ -116,6 +140,7 @@ function Fixture() {
           <Save session={session} approval={review.approval} onReview={open} />
         ) : photo && review ? (
           <Review
+            age={age}
             photo={photo}
             session={session}
             review={review}

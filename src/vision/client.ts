@@ -1,3 +1,4 @@
+import type { Size } from "../core/geometry";
 import type { Photo } from "../session/PhotoSession";
 import { type Suggestion, valid } from "./landmarks";
 
@@ -74,27 +75,47 @@ export class LandmarkWorker {
     }
   }
 
+  async #request(image: ImageData, original?: Size) {
+    if (!this.#worker || this.#pending) return;
+    const id = ++this.#id;
+    const waiting = this.#wait();
+    this.#worker.postMessage(original ? { id, image, original } : { id, image }, [
+      image.data.buffer,
+    ]);
+    const reply = await waiting;
+    if (
+      !reply ||
+      typeof reply !== "object" ||
+      !("id" in reply) ||
+      reply.id !== id ||
+      !("result" in reply)
+    )
+      throw new Error("Invalid reply");
+    return reply.result;
+  }
+
+  async checkFaces(tile: ImageData) {
+    if (!this.#worker || this.#pending) return;
+    try {
+      // Transfer only a copy. The exact original tile remains available for printing.
+      const result = await this.#request(new ImageData(tile.data.slice(), tile.width, tile.height));
+      if (result === "single" || result === "multiple" || result === "uncertain") return result;
+      throw new Error("Invalid face check");
+    } catch {
+      this.stop();
+    }
+  }
+
   async suggest(photo: Photo): Promise<Suggestion | null | undefined> {
     if (!this.#worker || this.#pending) return;
     try {
       const { preview, width, height } = photo;
       const image = preview.getContext("2d")?.getImageData(0, 0, preview.width, preview.height);
       if (!image) return;
-      const id = ++this.#id;
-      const waiting = this.#wait();
-      this.#worker.postMessage({ id, image, original: { width, height } }, [image.data.buffer]);
-      const reply = await waiting;
-      if (
-        !reply ||
-        typeof reply !== "object" ||
-        !("id" in reply) ||
-        reply.id !== id ||
-        !("result" in reply)
-      )
-        throw new Error("Invalid reply");
-      if (reply.result === null) return null;
+      const reply = await this.#request(image, { width, height });
+      if (reply === null) return null;
       // Never accept a fourth point, an opaque payload or mutable references.
-      const { leftEye, rightEye, chin } = reply.result as Suggestion;
+      const { leftEye, rightEye, chin } = reply as Suggestion;
       const copy = ({ x, y }: Suggestion["chin"]) => Object.freeze({ x, y });
       const result = { leftEye: copy(leftEye), rightEye: copy(rightEye), chin: copy(chin) };
       if (!valid(photo, result)) throw new Error("Invalid suggestion");

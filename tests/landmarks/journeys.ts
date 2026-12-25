@@ -12,6 +12,8 @@ import { fixture, samples } from "./build";
 
 interface Audit {
   jobs: number;
+  crops: number;
+  faces?: string;
   replies: number;
   stopped: boolean;
   revoked: boolean;
@@ -24,6 +26,7 @@ declare global {
   interface Window {
     inference: Audit;
     staleReply: () => void;
+    lateFaces: () => void;
   }
 }
 
@@ -42,6 +45,7 @@ async function audit(context: BrowserContext, setup = "") {
     if (location.protocol === "about:") return;
     const state: Audit = {
       jobs: 0,
+      crops: 0,
       replies: 0,
       stopped: false,
       revoked: false,
@@ -53,6 +57,11 @@ async function audit(context: BrowserContext, setup = "") {
       construct(target, args) {
         const worker = Reflect.construct(target, args) as Worker;
         if (args[1]?.name !== "landmarks") return worker;
+        let cropId: number | undefined;
+        window.lateFaces = () =>
+          worker.dispatchEvent(
+            new MessageEvent("message", { data: { id: cropId, result: "multiple" } }),
+          );
         window.staleReply = () =>
           worker.dispatchEvent(
             new MessageEvent("message", {
@@ -79,7 +88,18 @@ async function audit(context: BrowserContext, setup = "") {
         };
         worker.postMessage = new Proxy(worker.postMessage, {
           apply(target, receiver, args) {
-            if (args[0].image) {
+            if (args[0].image && !args[0].original) {
+              const { id, image } = args[0];
+              if (
+                Object.keys(args[0]).sort().join() !== "id,image" ||
+                image.width !== 600 ||
+                image.height !== 600
+              )
+                console.error("Storage operation");
+              cropId = id;
+              state.crops++;
+              state.faces = undefined;
+            } else if (args[0].image) {
               start = performance.now();
               state.jobs++;
               state.result = undefined;
@@ -91,7 +111,14 @@ async function audit(context: BrowserContext, setup = "") {
         });
         worker.addEventListener("message", ({ data }) => {
           if (data === "ready") state.init = performance.now() - start;
-          else if (data?.id) {
+          else if (data?.id && data.id === cropId) {
+            state.faces = data.result;
+            if (
+              Object.keys(data).sort().join() !== "id,result" ||
+              !["single", "multiple", "uncertain"].includes(data.result)
+            )
+              console.error("Storage operation");
+          } else if (data?.id) {
             state.replies++;
             state.elapsed = performance.now() - start;
             state.result = data.result;
@@ -120,8 +147,8 @@ async function open(page: Page, url: string, available = true) {
   await expect(page.locator("input[type=file]")).toHaveCount(0);
 }
 
-async function save(page: Page) {
-  await button(page, "Use this photo").click();
+async function save(page: Page, decision = "Use this photo") {
+  await button(page, decision).click();
   await page.getByRole("radio", { name: "Individual" }).check();
   const download = page.waitForEvent("download");
   await button(page, "Save PNG").click();
@@ -226,7 +253,20 @@ export function journeys(real: boolean) {
         const requests = host.control.requests;
         await button(page, "Open drawing").click();
         await alignSquareChart(page);
+        await expect(button(page, "Use this photo")).toHaveAccessibleDescription(
+          /Unavailable: other faces/,
+        );
         await save(page);
+        await page
+          .getByLabel("Drawing", { exact: true })
+          .selectOption({ label: "calibration Adult color" });
+        await button(page, "Open drawing").click();
+        await alignSquareChart(page);
+        await expect(button(page, "Use anyway")).toHaveAccessibleDescription(
+          /Check the background color.*Unavailable: other faces/,
+        );
+        await expect(page.locator("#risks li")).toHaveCount(1);
+        await save(page, "Use anyway");
         expect(host.control.requests).toBe(requests);
         expect(await page.evaluate(() => window.inference.jobs)).toBe(0);
       } finally {
@@ -235,6 +275,121 @@ export function journeys(real: boolean) {
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  test("review warns for two visible faces, not a bystander excluded from the crop", async ({
+    page,
+    context,
+  }) => {
+    const host = await serveBuild("/");
+    const problems = await audit(context);
+    try {
+      host.publish(first);
+      await open(page, host.url);
+      const requests = host.control.requests;
+      const override = button(page, "Use anyway");
+      const pairs = samples.filter(({ variant }) => variant === "pair");
+      expect(pairs).toHaveLength(6);
+      for (const [i, sample] of pairs.entries()) {
+        const label = `${sample.split} ${sample.age} pair`;
+        await page.getByLabel("Drawing", { exact: true }).selectOption({ label });
+        await button(page, "Open drawing").click();
+        // A replacement can briefly show the previous drawing's manual status.
+        await page.waitForFunction((n) => window.inference.replies === n, i + 1);
+        await expect(state(page)).toHaveText(manual);
+        // Mark only the left drawing. A 300px square at (0, 150) excludes the right one.
+        await expect(button(page, "Place left eye")).toBeFocused();
+        for (const [left, down] of [
+          [6, -1],
+          [4, -1],
+          [5, -4],
+          [5, 2],
+        ] as const) {
+          for (let i = 0; i < left; i++) await page.keyboard.press("Shift+ArrowLeft");
+          for (let i = 0; i < Math.abs(down); i++)
+            await page.keyboard.press(down < 0 ? "Shift+ArrowUp" : "Shift+ArrowDown");
+          await page.keyboard.press("Enter");
+        }
+        await button(page, "Confirm four points").click();
+        await expect(override).toHaveAccessibleDescription(/larger original/);
+        expect(await page.evaluate(() => window.inference), label).toMatchObject({
+          crops: i * 3 + 1,
+          faces: "single",
+          stopped: false,
+        });
+        await expect(page.getByText(/Another face/)).toHaveCount(0);
+        await button(page, "Adjust framing").click();
+        const crops = await page.evaluate(() => window.inference.crops);
+        await page.locator("#zoom").press("Home");
+        await expect(page.getByRole("alert")).toContainText("doesn’t fill");
+        await expect(override).toHaveCount(0);
+        expect(await page.evaluate(() => window.inference.crops)).toBe(crops);
+        // Recenter the wider frame on the full original, now including both people.
+        await page.locator("#horizontal").fill("-150");
+        await expect(override).toHaveAccessibleDescription(/head measures/);
+        expect(await page.evaluate(() => window.inference), label).toMatchObject({
+          crops: crops + 1,
+          faces: "multiple",
+          stopped: false,
+        });
+        await expect(override).toHaveAccessibleDescription(/head measures.*Another face/);
+        await expect(page.getByRole("button", { name: /^Use / })).toHaveCount(1);
+        await override.click();
+        await button(page, "Back to review").click();
+        await expect(page.getByText(/selected despite warnings/)).toBeVisible();
+        await button(page, "Adjust framing").click();
+        await button(page, "Reset framing").click();
+        await expect(override).toHaveAccessibleDescription(/larger original/);
+        await expect(page.getByText(/Another face|selected despite warnings/)).toHaveCount(0);
+      }
+      expect(host.control.requests).toBe(requests);
+      expect(problems).toEqual([]);
+    } finally {
+      await host.stop();
+    }
+  });
+
+  test("a final-crop timeout settles before approval and late warnings cannot change it", async ({
+    page,
+    context,
+  }) => {
+    const host = await serveBuild("/");
+    const problems = await audit(
+      context,
+      `
+      if (self.name === "landmarks") self.addEventListener("message", event => {
+        if (!event.data.id) return;
+        event.stopImmediatePropagation();
+        if (event.data.original) self.postMessage({id:event.data.id,result:null});
+      });`,
+    );
+    try {
+      host.publish(first);
+      await open(page, host.url);
+      const requests = host.control.requests;
+      await button(page, "Open drawing").click();
+      await expect(state(page)).toHaveText(manual);
+      await alignSquareChart(page);
+      await page.waitForFunction(() => window.inference.crops === 1);
+      await expect(page.getByText("Preparing crop…")).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Use / })).toHaveCount(0);
+      await expect(button(page, "Use this photo")).toHaveAccessibleDescription(
+        /Unavailable: other faces/,
+      );
+      expect(await page.evaluate(() => window.inference.stopped)).toBe(true);
+      await save(page);
+      await page.evaluate(() => window.lateFaces());
+      await button(page, "Back to review").click();
+      await expect(page.getByText("Crop selected.", { exact: false })).toBeVisible();
+      await expect(page.getByText(/Another face/)).toHaveCount(0);
+      await expect(button(page, "Preview print sheet")).toHaveAccessibleDescription(
+        /Unavailable: other faces/,
+      );
+      expect(host.control.requests).toBe(requests);
+      expect(problems).toEqual([]);
+    } finally {
+      await host.stop();
+    }
   });
 
   test("the active landmark worker cannot fetch or import even on loopback", async ({
@@ -425,6 +580,7 @@ export function journeys(real: boolean) {
         `
         if (self.name === "landmarks") self.addEventListener("message", event => {
           if (!event.data.id && ${fault !== "startup"}) return;
+          if (event.data.id && !event.data.original) return;
           event.stopImmediatePropagation();
           if (${fault === "failure"}) self.postMessage(null);
           if (${fault === "ambiguous"}) self.postMessage({id:event.data.id,result:null});

@@ -8,8 +8,8 @@ PicProper helps people turn photos they already have into inexpensive, print-rea
 | --- | --- |
 | Welcome | Choose Adult, Child or Baby for the batch. Select existing photos or try public samples. Keep samples separate from personal photos. |
 | Photos | Skip for one photo. Allow six photos on phones and twelve on wide screens. Explain limits; never silently drop files on import or resize. Add, remove or open any photo. Change batch guidance without reimporting. |
-| Align | Suggest eye centers and chin for the open photo only, then prompt for the crown. Let the user correct and confirm all four points. Undo reverses one edit. Reset restores suggestions or clears manual points. |
-| Review | Show the clean crop first, not a score. Show problems and corrections prominently. Offer 100% inspection, measurements, age-specific reminders and adjustments on demand. Use or skip the photo, then advance. |
+| Align | Manually mark both eye centers, crown and chin. Correct and confirm all four points. Undo reverses one edit. Reset clears manual points. |
+| Review | Show the clean crop and a short age-specific reminder, not a score. Show problems and corrections together. Offer 100% inspection, measurements, photo tips and adjustments on demand. Use or skip the photo, then advance. |
 | Save | Preview the actual 4 x 6 sheets. Offer individual 2 x 2 photos, copy counts, format options and expandable printing tips. Starting over clears the session. |
 
 ## Layout and interaction defaults
@@ -21,6 +21,8 @@ PicProper helps people turn photos they already have into inexpensive, print-rea
 - Target [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/). Allow keyboard placement and nudging of every point. Provide non-drag alternatives, named controls, visible focus and spoken status changes. Aim for 44 x 44 CSS pixel touch targets. Never rely on color alone.
 
 See [photo rules](photo-rules.md) for how warnings and overrides work.
+
+For Help, use the [print profile](../src/profiles/usPassportPrint.ts): `photoTips` and `reviewPrompts` by age, `photoAdvice` for shared guidance, `warningText` for corrections, and `usPassportPrint` for the sources, review date, requirements and app preferences. Describe the manual path, not the [drawing experiment](evaluation.md#final-crop-review-controls). The app checks the framing calculated from the user’s marks, coverage and opacity, not whether the points are anatomically correct, the person is alone or the photo is suitable.
 
 ## Practice without personal photos
 

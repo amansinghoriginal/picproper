@@ -175,6 +175,7 @@ export function Welcome() {
         ) : photo && review ? (
           <Review
             key={photo.id}
+            age={age}
             photo={photo}
             review={review}
             session={session}

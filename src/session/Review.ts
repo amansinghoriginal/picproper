@@ -1,5 +1,5 @@
 import { type CropResult, type Frame, fitCrop } from "../core/geometry";
-import type { Age } from "../profiles/usPassportPrint";
+import { type Age, warningText } from "../profiles/usPassportPrint";
 import type { Photo, Revision } from "./PhotoSession";
 
 // Pan the photo in tile pixels. Zoom (%) and rotation (°) are relative to the fit.
@@ -12,12 +12,25 @@ export interface Approval extends Revision {
   readonly tile: ImageData;
 }
 
+export interface CropChecks {
+  readonly warnings: readonly string[];
+  readonly unavailable: readonly string[];
+}
+
 export interface Review {
   readonly framing: Framing;
   readonly crop: CropResult;
+  readonly checks?: CropChecks;
   readonly pixels?: { readonly tile: ImageData; readonly canvas: HTMLCanvasElement };
   readonly error?: string;
   readonly approval?: Approval;
+}
+
+export function reviewWarnings({ crop, checks }: Review) {
+  const warnings = crop.findings
+    .filter((item) => item.severity === "warning")
+    .map(({ code }) => warningText[code]);
+  return warnings.concat(checks?.warnings ?? []);
 }
 
 function adjusted(base: Frame, { horizontal, vertical, zoom, rotation }: Framing): Frame {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { offlineReady } from "../offline";
-import { type Age, ages, photoTips } from "../profiles/usPassportPrint";
+import { type Age, ages, photoAdvice, photoTips } from "../profiles/usPassportPrint";
 
 export function Guidance({
   age,
@@ -62,22 +62,7 @@ export function Guidance({
 }
 
 export function PhotoTips() {
-  return (
-    <>
-      <p>
-        Use a sharp, unaltered color photo from the last six months. Face the camera against a plain
-        white or off-white background, without shadows.
-      </p>
-      <p>
-        Remove glasses unless medically exempt. A religious or medical head covering must leave the
-        full face visible. Check documentation requirements before applying.
-      </p>
-      <p>
-        For U.S. paper applications, not online renewal. PicProper is independent of the State
-        Department and can’t guarantee acceptance.
-      </p>
-    </>
-  );
+  return photoAdvice.map((tip) => <p key={tip}>{tip}</p>);
 }
 
 export function Footer({

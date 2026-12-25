@@ -53,8 +53,8 @@ function overlap(a: Box, b: Box) {
 }
 
 // Short-range BlazeFace: 16×16 cells with two anchors, then 8×8 with six.
-// Scores are logits. A weaker second cluster is a veto, not a runner-up.
-export function oneFace(image: Size, scores: Float32Array, boxes: Float32Array) {
+// Scores are logits. Keep weak candidates for ambiguity checks.
+function detections(image: Size, scores: Float32Array, boxes: Float32Array) {
   if (scores.length !== 896 || boxes.length !== 896 * 16) throw new Error("Detector shape");
   const at = project(square(image), 128);
   const candidates: Box[] = [];
@@ -78,26 +78,48 @@ export function oneFace(image: Size, scores: Float32Array, boxes: Float32Array) 
       score,
     });
   }
-  const first = candidates.sort((a, b) => b.score - a.score)[0];
-  if (!first || first.score < 0.5 || candidates.some((box) => overlap(first, box) < 0.3))
-    return null;
+  return candidates.sort((a, b) => b.score - a.score);
+}
+
+function usable(image: Size, box: Box) {
   const {
     x,
     y,
     side,
-    angle,
     eyes: [a, b],
-  } = first;
-  if (
-    x < side / 2 ||
-    x > image.width - side / 2 ||
-    y < side / 2 ||
-    y > image.height - side / 2 ||
-    b.x <= a.x ||
-    Math.hypot(a.x - b.x, a.y - b.y) < side * 0.1
-  )
+  } = box;
+  return (
+    box.score >= 0.5 &&
+    x >= side / 2 &&
+    x <= image.width - side / 2 &&
+    y >= side / 2 &&
+    y <= image.height - side / 2 &&
+    b.x > a.x &&
+    Math.hypot(a.x - b.x, a.y - b.y) >= side * 0.1
+  );
+}
+
+export function oneFace(image: Size, scores: Float32Array, boxes: Float32Array) {
+  const candidates = detections(image, scores, boxes);
+  const first = candidates?.[0];
+  if (!first || !usable(image, first) || candidates?.some((box) => overlap(first, box) < 0.3))
     return null;
+  const { x, y, side, angle } = first;
   return { x, y, side: 1.5 * side, angle };
+}
+
+// A veto on a suggestion isn't evidence of a second person. On the final
+// tile require two strong, complete detections at least one box width apart.
+export function extraFaces(image: Size, scores: Float32Array, boxes: Float32Array) {
+  const candidates = detections(image, scores, boxes);
+  const first = candidates?.[0];
+  if (!candidates || !first || !usable(image, first)) return "uncertain";
+  const others = candidates.filter((box) => overlap(first, box) < 0.3);
+  for (const box of others) {
+    const distance = Math.hypot(first.x - box.x, first.y - box.y);
+    if (usable(image, box) && distance >= Math.max(first.side, box.side)) return "multiple";
+  }
+  return others.length ? "uncertain" : "single";
 }
 
 export function valid({ width, height }: Size, { leftEye: a, rightEye: b, chin }: Suggestion) {

@@ -1,17 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { printTile, usPassportPrint } from "../profiles/usPassportPrint";
+import { type Age, printTile, reviewPrompts, usPassportPrint } from "../profiles/usPassportPrint";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
-import type { Review as ReviewState } from "../session/Review";
+import { type Review as ReviewState, reviewWarnings } from "../session/Review";
 import { Adjust, Guides, Measurements } from "./Framing";
 import "./review.css";
-
-const warningText = {
-  "head-size": "Zoom until the head measures 1 to 1⅜ inches, from chin to crown.",
-  headroom: "Too little space above the head. Move the photo down or zoom out.",
-  "horizontal-offset": "Move the photo left or right to center the face.",
-  roll: "Rotate the photo to level the eyes.",
-  resolution: "There’s little detail to print. Zoom out or choose a larger original.",
-};
 
 function problem({ crop, error }: ReviewState) {
   if (error) return error;
@@ -83,6 +75,7 @@ function CropView({
 }
 
 export function Review({
+  age,
   photo,
   review,
   session,
@@ -91,6 +84,7 @@ export function Review({
   onSave,
   onSkip,
 }: {
+  age: Age;
   photo: Photo;
   review: ReviewState;
   session: PhotoSession;
@@ -103,8 +97,8 @@ export function Review({
   const [inspect, setInspect] = useState(false);
   const [adjust, setAdjust] = useState(false);
   const [guides, setGuides] = useState(true);
-  const { crop, pixels, approval } = review;
-  const warnings = crop.findings.filter((item) => item.severity === "warning");
+  const { crop, pixels, checks, approval } = review;
+  const warnings = reviewWarnings(review);
   const warning = warnings.length > 0;
 
   useLayoutEffect(() => {
@@ -118,7 +112,7 @@ export function Review({
         <h1 ref={heading} tabIndex={-1}>
           Review your crop
         </h1>
-        <p>Check the full face and background.</p>
+        <p>{reviewPrompts[age]}</p>
       </div>
       <div className="workspace review-workspace">
         <CropView review={review} inspect={inspect} guides={adjust && guides} />
@@ -164,11 +158,16 @@ export function Review({
             <div className="warnings" id="risks">
               <strong>Warning: this photo may be rejected.</strong>
               <ul>
-                {warnings.map(({ code }) => (
-                  <li key={code}>{warningText[code]}</li>
+                {warnings.map((message) => (
+                  <li key={message}>{message}</li>
                 ))}
               </ul>
             </div>
+          )}
+          {!!checks?.unavailable.length && (
+            <p className="eye-tip" id="unavailable">
+              Unavailable: {checks.unavailable.join(", ")}. Check these yourself.
+            </p>
           )}
           {pixels && crop.findings.some(({ code }) => code === "eye-height") && (
             <p className="eye-tip">
@@ -187,7 +186,11 @@ export function Review({
           <button
             type="button"
             className="choose"
-            aria-describedby={warning ? "risks" : undefined}
+            aria-describedby={
+              [warning && "risks", checks?.unavailable.length && "unavailable"]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
             disabled={pending}
             onClick={() => {
               if (approval || session.approve(photo, warning ? "override" : "use")) onSave();

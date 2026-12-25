@@ -126,15 +126,20 @@ export function Measurements({ review }: { review: Review }) {
         Eye band: {outside ? "Out of range" : "In range"}
       </p>
       <p>
-        The head should measure 1 to 1⅜ inches. The {band.min * 100}–{band.max * 100}% eye band is a
-        framing tip, not a passport rule. Values shown are rounded.
+        The required head height is 1 to 1⅜ inches. Other limits are PicProper guidance. The{" "}
+        {band.min * 100}–{band.max * 100}% eye band is a tip, not a passport rule. Values shown are
+        rounded.
       </p>
       <p>
         {pixels
           ? "Checked: all points inside, full coverage and opaque pixels."
           : "Pixel checks not verified."}
       </p>
-      <p>Not checked: sharpness, lighting, background, expression or other people.</p>
+      <p>
+        {review.checks
+          ? "Not checked: sharpness, head turns, expression, glasses, obstructions or likeness."
+          : "Not checked: sharpness, lighting, background, other people, head turns, expression, glasses, obstructions or likeness."}
+      </p>
     </div>
   );
 }

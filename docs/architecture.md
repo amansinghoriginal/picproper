@@ -62,6 +62,8 @@ Use `putImageData` to display the clean 600 × 600 tile. Keep overlays separate.
 
 `session.approve(photo, "use")` requires confirmed points, valid geometry, rendered pixels and no warnings. `"override"` is only for an informed choice about suitability warnings. Read `session.snapshot().photo?.review?.approval` for the open photo or `session.approvals()` for all current selections in import order, excluding skipped photos. Treat each approved `tile` as borrowed, read-only `ImageData`. Recheck `session.isApproved(approval)` after every asynchronous step and immediately before saving. It checks identity, revision, guidance and pending replacements even when another photo is open. Approval never replaces independent verification of the encoded output.
 
+The editor creates `new PhotoSession()` without an analyzer. Only the [drawing fixture](../tests/landmarks/fixture.tsx) supplies a crop check. It borrows the rendered tile after structural checks, not the preview or original. Publish its findings and pixels together, only for the same open review. Until then neither approval action works. A failed check is unavailable, not a pass or a file error. [`reviewWarnings`](../src/session/Review.ts) supplies the same combined list to the button and the approval decision. Inspection and revisiting an unchanged selection never start another check.
+
 ## Verified PNGs
 
 Pass a tile or sheet to [`await encodePng(pixels)`](../src/core/exportPng.ts). It snapshots the opaque sRGB pixels, writes fresh RGB8 scanlines with browser-native deflate and never copies source chunks. This avoids depending on canvas encoders that may add profiles or density tags. Only the signature, one `IHDR`, one `IDAT` and an empty `IEND` are allowed.

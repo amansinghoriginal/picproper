@@ -36,7 +36,9 @@ Mark the eye centers from left to right as pictured, the crown and the chin. Tap
 
 Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks. A failed replacement leaves the current photo and marks intact.
 
-Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. Check the measurements and photo tips as needed. **Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review.
+Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. **Measurements and checks** explains the framing and pixel checks. PicProper doesn’t detect people or judge photo quality. Open **Photo tips** to check the face, background and age guidance yourself.
+
+**Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review.
 
 In a batch, using or skipping a photo advances to the next undecided one. Return to **All photos** to add, remove or revisit photos. Open a skipped photo to reconsider it. Changing age guidance clears all print selections.
 
