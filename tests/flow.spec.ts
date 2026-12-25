@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { checkLayout } from "./accessibility";
 import { jpegChart, marker, png } from "./charts";
 import { alignSquareChart, stallDecode } from "./printTest";
 import { openPrivate, root, subpath, watchDownloadUrls } from "./privacy";
@@ -17,7 +18,9 @@ async function layout(page: Page, heading: string) {
     const controls = document.querySelector(".placement")?.getBoundingClientRect();
     if (!photo || !controls) throw new Error("Missing editor");
     return {
-      overflow: document.documentElement.scrollWidth > innerWidth,
+      overflow:
+        document.documentElement.scrollWidth > document.documentElement.clientWidth ||
+        document.body.scrollWidth > document.body.clientWidth,
       scrolled: scrollY > 0,
       fits: innerWidth <= 760 ? photo.bottom <= controls.top : photo.right <= controls.left,
     };
@@ -47,13 +50,10 @@ test("phone controls reflow at 200% text without clipping labels or scrolling si
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  const fits = async () => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  };
-  await fits();
+  await checkLayout(page);
   await picker(page).setInputFiles(png(1, 1000, 1000));
   await expect(button(page, "Place left eye")).toBeFocused();
-  await fits();
+  await checkLayout(page);
   const controls = page.locator("header button, .tools button, .points button");
   await expect(controls).toHaveCount(10);
   expect(
@@ -69,7 +69,7 @@ test("phone controls reflow at 200% text without clipping labels or scrolling si
               line.left < box.left - 1 ||
               line.right > box.right + 1 ||
               box.left < 0 ||
-              box.right > innerWidth
+              box.right > document.body.clientWidth
             )
               return [child.textContent];
           }
@@ -83,15 +83,15 @@ test("phone controls reflow at 200% text without clipping labels or scrolling si
   await expect(page.getByRole("slider", { name: "Zoom" })).toBeVisible();
   await button(page, "Zoom in").tap();
   await expect(page.getByText("101%")).toBeVisible();
-  await fits();
+  await checkLayout(page);
   await button(page, "Use this photo").tap();
   await expect(button(page, "Save PNG")).toBeEnabled();
   await page.getByText("Print copies").tap();
-  await fits();
+  await checkLayout(page);
   await button(page, "Add or manage photos").tap();
   await picker(page).setInputFiles(png());
   await expect(page.getByRole("listitem").locator("canvas")).toHaveCount(2);
-  await fits();
+  await checkLayout(page);
 });
 
 function tile(sheet: Buffer, x: number) {

@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import type { CropResult } from "../core/geometry";
 import { headRange, printTile, usPassportPrint } from "../profiles/usPassportPrint";
 import type { PhotoSession } from "../session/PhotoSession";
@@ -37,12 +38,88 @@ export function Guides({ review }: { review: Review }) {
   );
 }
 
+const position = [-300, 300, 3] as const;
 const controls = [
-  ["horizontal", "Horizontal", "px", -300, 300, 3, "Move left", "Move right"],
-  ["vertical", "Vertical", "px", -300, 300, 3, "Move up", "Move down"],
+  ["horizontal", "Horizontal", "px", ...position, "Move left", "Move right"],
+  ["vertical", "Vertical", "px", ...position, "Move up", "Move down"],
   ["zoom", "Zoom", "%", 50, 250, 1, "Zoom out", "Zoom in"],
   ["rotation", "Rotate", "°", -45, 45, 0.5, "Rotate left", "Rotate right"],
 ] as const;
+
+function offset(start: number, delta: number) {
+  const [min, max, step] = position;
+  return Math.max(min, Math.min(max, start + Math.round(delta / step) * step));
+}
+
+export function useFramingDrag(session?: PhotoSession) {
+  return useCallback(
+    (frame: HTMLDivElement | null) => {
+      if (!frame || !session) return;
+      const main = frame.closest("main");
+      const releaseHeight = () => main?.style.removeProperty("min-height");
+      let stop: (() => void) | undefined;
+      const down = (start: PointerEvent) => {
+        if (stop || !start.isPrimary || start.button !== 0) return;
+        let current = session.snapshot().photo;
+        if (!current?.review) return;
+        const { framing } = current.review;
+        const { pointerId } = start;
+        // Losing the measurements must not clamp a scrolled page back to the top.
+        if (main && window.scrollY > 0) {
+          main.style.minHeight = `${main.getBoundingClientRect().height}px`;
+          window.addEventListener("resize", releaseHeight, { once: true });
+        }
+        const box = frame.getBoundingClientRect();
+        frame.setPointerCapture(pointerId);
+        const controller = new AbortController();
+        const { signal } = controller;
+        let moved = false;
+        const finish = () => {
+          stop = undefined;
+          controller.abort();
+          if (frame.hasPointerCapture(pointerId)) frame.releasePointerCapture(pointerId);
+          if (moved && current && session.isCurrent(current)) session.finishAdjustment();
+        };
+        stop = finish;
+        const pointer = (event: PointerEvent) => {
+          if (event.pointerId !== pointerId) return;
+          if (event.type !== "pointermove" && event.type !== "pointerup") return finish();
+          if (!current || !session.isCurrent(current)) return finish();
+          const dx = event.clientX - start.clientX;
+          const dy = event.clientY - start.clientY;
+          // Ignore tap jitter, but allow an established drag to return exactly to its origin.
+          if (moved || Math.hypot(dx, dy) >= 4) {
+            moved = true;
+            session.adjust(
+              {
+                horizontal: offset(framing.horizontal, (dx * width) / box.width),
+                vertical: offset(framing.vertical, (dy * height) / box.height),
+              },
+              "preview",
+            );
+            current = session.snapshot().photo;
+          }
+          if (event.type === "pointerup") finish();
+        };
+        frame.addEventListener("pointermove", pointer, { signal });
+        frame.addEventListener("pointerup", pointer, { signal });
+        frame.addEventListener("pointercancel", pointer, { signal });
+        frame.addEventListener("lostpointercapture", pointer, { signal });
+        document.addEventListener("pointerdown", finish, { signal, capture: true });
+        window.addEventListener("resize", finish, { signal });
+        window.addEventListener("blur", finish, { signal });
+      };
+      frame.addEventListener("pointerdown", down);
+      return () => {
+        frame.removeEventListener("pointerdown", down);
+        window.removeEventListener("resize", releaseHeight);
+        releaseHeight();
+        stop?.();
+      };
+    },
+    [session],
+  );
+}
 
 export function Adjust({ framing, session }: { framing: Framing; session: PhotoSession }) {
   return (

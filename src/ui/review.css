@@ -1,3 +1,13 @@
+/* Changing feedback must not recenter the crop or resize it for a scrollbar. */
+main:has(> .review-workspace) {
+  margin-block-start: 0;
+  align-content: start;
+}
+
+:root:has(.review-workspace) {
+  scrollbar-gutter: stable;
+}
+
 .review-workspace {
   min-width: 0;
 }
@@ -25,6 +35,17 @@
 
 .crop-frame {
   position: relative;
+}
+
+.crop-frame[data-draggable] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.crop-frame[data-draggable]:active {
+  cursor: grabbing;
 }
 
 .crop-frame canvas {
