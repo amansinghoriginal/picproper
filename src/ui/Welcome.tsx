@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ages, photoTips } from "../profiles/usPassportPrint";
 import { PhotoSession } from "../session/PhotoSession";
+import { enterPrivateMode } from "../startup";
 import { Align } from "./Align";
 import mark from "./mark.svg";
 import { Portrait } from "./Portrait";
@@ -21,13 +22,7 @@ export function Welcome() {
   useEffect(() => {
     async function finishStartup() {
       await logo.current?.decode().catch(() => {});
-      if (import.meta.env.PROD) {
-        // A second policy can only tighten the build's same-origin startup policy.
-        const policy = document.createElement("meta");
-        policy.httpEquiv = "Content-Security-Policy";
-        policy.content = "default-src 'none'; base-uri 'none'; form-action 'none'";
-        document.head.append(policy);
-      }
+      if (import.meta.env.PROD) await enterPrivateMode();
       setReady(true);
     }
     const reset = () => session.reset();
@@ -156,7 +151,7 @@ export function Welcome() {
             onChange={({ currentTarget }) => {
               const file = currentTarget.files?.[0];
               currentTarget.value = "";
-              if (file) void session.select(file);
+              if (ready && file) void session.select(file);
             }}
           />
           <button

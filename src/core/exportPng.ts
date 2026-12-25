@@ -1,4 +1,5 @@
 import { printTile } from "../profiles/usPassportPrint";
+import { compressRows } from "./compress";
 import type { Size } from "./geometry";
 import { checkChunkCrc, checkPngRows, chunkCrc } from "./png";
 import { checkRaster, printSheet } from "./render";
@@ -24,16 +25,7 @@ async function encode({ width, height }: Size, rgba: Uint8ClampedArray) {
   view.setUint32(4, height);
   header.set([8, 2], 8); // RGB8, no interlace or optional chunks.
 
-  const rows = new Uint8Array(height * (1 + width * 3));
-  let offset = 0;
-  for (let i = 0; i < rgba.length; i += 4) {
-    if (i % (width * 4) === 0) offset++; // Filter 0 at the start of each row.
-    rows[offset++] = Number(rgba[i]);
-    rows[offset++] = Number(rgba[i + 1]);
-    rows[offset++] = Number(rgba[i + 2]);
-  }
-  const stream = new Blob([rows]).stream().pipeThrough(new CompressionStream("deflate"));
-  const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+  const compressed = await compressRows({ width, height, rgba });
   return new Blob(
     [
       Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
