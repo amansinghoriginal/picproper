@@ -299,7 +299,9 @@ test("partial setup, corruption and eviction stay recoverable without background
       const cache = await caches.open((await caches.keys())[0] ?? "");
       return (await cache.keys()).map((request) => request.url);
     });
-    expect(keys.sort()).toEqual([...staticFiles.keys()].map((path) => host.url + path).sort());
+    expect(keys.sort()).toEqual(
+      [...staticFiles.keys(), "active-build.json"].map((path) => host.url + path).sort(),
+    );
   } finally {
     await host.stop();
   }

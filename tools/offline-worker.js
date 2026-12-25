@@ -1,15 +1,27 @@
 // Vite prepends the version and the exact static files for this build.
 const scope = self.registration.scope;
 const prefix = `picproper:${new URL(scope).pathname}:`;
-const name = prefix + build.version;
-const assets = build.assets.map((file) => ({ ...file, url: new URL(file.path, scope).href }));
-const documentFile = assets.find((file) => file.path === "index.html");
-const editor = assets.filter((file) => file.type === "text/javascript" || file.type === "text/css");
+const record = new URL("active-build.json", scope).href;
+const documentUrl = new URL("index.html", scope).href;
+
+function release(manifest) {
+  const cacheName = prefix + manifest.version;
+  const assets = manifest.assets.map((file) => ({
+    ...file,
+    cacheName,
+    url: new URL(file.path, scope).href,
+  }));
+  const editor = assets.filter(
+    (file) => file.type === "text/javascript" || file.type === "text/css",
+  );
+  return { ...manifest, cacheName, assets, editor };
+}
+const target = release(build);
 
 // The document's CSP does not apply here. Keep one narrow path to the network,
 // never forwarding a client Request, headers, credentials or a supplied URL.
 const download = ((get) => async (file, controller) => {
-  if (!assets.includes(file)) throw new Error("Not a build asset");
+  if (!target.assets.includes(file)) throw new Error("Not a build asset");
   const response = await get(file.url, {
     mode: "same-origin",
     credentials: "omit",
@@ -49,11 +61,11 @@ async function verified(file, response) {
 }
 
 async function read(file) {
-  const response = await caches.match(file.url, { cacheName: name });
+  const response = await caches.match(file.url, { cacheName: file.cacheName });
   return verified(file, response);
 }
 
-async function complete(files = assets) {
+async function complete(files = target.assets) {
   return (await Promise.all(files.map(read))).every(Boolean);
 }
 
@@ -63,14 +75,14 @@ async function stage(deadline) {
   if (!(remaining > 0 && remaining <= 3000)) return false;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), remaining);
-  const downloads = assets.map(async (file) => {
+  const downloads = target.assets.map(async (file) => {
     const response = await verified(file, await download(file, controller));
     if (!response) throw new Error("Incomplete build");
     return { file, response };
   });
   try {
     const files = await Promise.all(downloads);
-    const cache = await caches.open(name);
+    const cache = await caches.open(target.cacheName);
     const writes = await Promise.allSettled(
       files.map(({ file, response }) => cache.put(file.url, response)),
     );
@@ -86,11 +98,11 @@ async function stage(deadline) {
 // A browser may discover a worker at any time. Only the active controller
 // can authorize downloads, and only inside a page's startup budget.
 let authorize;
+const grant = new Promise((resolve) => {
+  authorize = resolve;
+});
+
 async function install() {
-  const grant = new Promise((resolve) => {
-    authorize = resolve;
-    setTimeout(() => resolve(), 3500);
-  });
   const { version, ...manifest } = build;
   if (
     manifest.model !== null ||
@@ -98,22 +110,73 @@ async function install() {
   )
     throw new Error("Incompatible build");
   if (!self.registration.active || (await complete())) return;
-  const permission = await grant;
+  const permission = await Promise.race([
+    grant,
+    new Promise((resolve) => setTimeout(resolve, 3500)),
+  ]);
   if (!permission || permission.version === version) throw new Error("No update window");
   if (!(await stage(permission.deadline).catch(() => false))) {
-    await caches.delete(name);
+    await caches.delete(target.cacheName);
     throw new Error("Unverified update");
   }
 }
 
+function ours(key) {
+  return key.startsWith(prefix) && /^[\w+/]{43}=$/.test(key.slice(prefix.length));
+}
+
+async function activeManifest(cacheName) {
+  return verified(
+    { hash: cacheName.slice(prefix.length), type: "application/json" },
+    await caches.match(record, { cacheName }),
+  );
+}
+
+// Activation cannot put the previous worker back. Only a previously active
+// set has this static manifest; a waiting cache is never a fallback.
+async function previous() {
+  if (await activeManifest(target.cacheName)) return target;
+  for (const key of await caches.keys()) {
+    if (!ours(key) || key === target.cacheName) continue;
+    const response = await activeManifest(key);
+    if (!response) continue;
+    const manifest = await response.json();
+    if (manifest.model !== null) continue;
+    const prior = release({ ...manifest, version: key.slice(prefix.length) });
+    if (await complete(prior.assets)) return prior;
+  }
+  return target;
+}
+
+let selected;
+async function active() {
+  selected ??= await previous().catch(() => target);
+  return selected;
+}
+
+async function commit() {
+  const { version, ...manifest } = build;
+  try {
+    const cache = await caches.open(target.cacheName);
+    await cache.put(
+      record,
+      new Response(JSON.stringify(manifest), { headers: { "Content-Type": "application/json" } }),
+    );
+    if (!(await activeManifest(target.cacheName))) return false;
+  } catch {
+    return false;
+  }
+  selected = target;
+  for (const key of await caches.keys()) {
+    if (ours(key) && key !== prefix + version) await caches.delete(key);
+  }
+  return true;
+}
+
 async function activate() {
   await self.clients.claim();
-  // Normal activation waits for every previous controlled tab to leave.
-  if (!(await complete())) return;
-  for (const key of await caches.keys()) {
-    if (key !== name && key.startsWith(prefix) && /^[\w+/]{43}=$/.test(key.slice(prefix.length)))
-      await caches.delete(key);
-  }
+  if ((await complete()) && (await commit())) return;
+  if ((await active()) !== target) await caches.delete(target.cacheName);
 }
 
 async function checkForUpdate(deadline) {
@@ -137,7 +200,9 @@ async function checkForUpdate(deadline) {
   const candidate = registration.installing;
   if (candidate && Date.now() < deadline) {
     candidate.postMessage({ action: "stage", deadline, version: build.version });
-    while (candidate.state === "installing") {
+    // WebKit can expose registration.installing while its state is still
+    // "parsed". Keep selection gated until installation succeeds or fails.
+    while (["parsed", "installing"].includes(candidate.state)) {
       await new Promise((resolve) =>
         candidate.addEventListener("statechange", resolve, { once: true }),
       );
@@ -145,14 +210,26 @@ async function checkForUpdate(deadline) {
   }
 }
 
-async function prepare(client, { deadline, update }, matches) {
-  const ready = await complete();
+async function anotherWindow(id) {
+  return (await self.clients.matchAll()).some((other) => other.id !== id);
+}
+
+async function prepare(client, { deadline, update }, matches, current) {
+  const ready = await complete(current.assets);
   if (ready && !matches) return false;
-  if ((await self.clients.matchAll()).some((other) => other.id !== client.id)) return ready;
+  if (await anotherWindow(client.id)) return ready;
   // With an evicted editor, the online fallback may already be running the
   // next script. Permit discovery, but never acknowledge it as this build.
   if (update) await checkForUpdate(deadline);
-  return matches && (ready || (!self.registration.waiting && (await stage(deadline))));
+  if (!matches || self.registration.waiting) return ready;
+  if (current !== target) {
+    // Repair a damaged replacement for a later navigation, not this session.
+    if (!(await complete())) await stage(deadline).catch(() => false);
+    return ready;
+  }
+  if (ready && (await activeManifest(target.cacheName))) return true;
+  if (!ready && !(await stage(deadline))) return false;
+  return commit();
 }
 
 let preparing;
@@ -164,24 +241,42 @@ self.addEventListener("message", (event) => {
     return;
   }
   const [port] = event.ports;
-  if (!port || ![scope, documentFile.url].includes(event.source?.url)) return;
-  const data = event.data;
-  const matches =
-    data?.profile?.id === build.profile.id &&
-    data.profile.revision === build.profile.revision &&
-    data.model === build.model &&
-    assets.some((file) => file.type === "text/javascript" && file.url === data.script);
-  if (data?.action === "prepare") {
-    preparing ??= prepare(event.source, data, matches).finally(() => {
-      preparing = undefined;
-    });
-  }
-  const result = data?.action === "prepare" ? preparing : complete();
-  event.waitUntil(result.catch(() => false).then((ready) => port.postMessage(matches && ready)));
+  if (!port || ![scope, documentUrl].includes(event.source?.url)) return;
+  if (!["prepare", "check"].includes(event.data?.action)) return;
+  event.waitUntil(
+    respond(event)
+      .catch(() => false)
+      .then((ready) => port.postMessage(ready)),
+  );
 });
 
-async function serve(file) {
-  const document = file === documentFile;
+async function respond(event) {
+  const current = await active();
+  const data = event.data;
+  const matches =
+    data?.profile?.id === current.profile.id &&
+    data.profile.revision === current.profile.revision &&
+    data.model === current.model &&
+    current.assets.some((file) => file.type === "text/javascript" && file.url === data.script);
+  if (data?.action === "prepare") {
+    preparing ??= prepare(event.source, data, matches, current).finally(() => {
+      preparing = undefined;
+    });
+    return (await preparing) && matches;
+  }
+  return matches && complete(current.assets);
+}
+
+async function serve(event, url) {
+  const document = url === documentUrl;
+  const id = document ? event.replacesClientId : event.clientId;
+  let current = await active();
+  if (document && current !== target && !(await anotherWindow(id)) && (await complete())) {
+    if (await commit()) current = target;
+  }
+  const { assets, editor } = current;
+  const file = assets.find((entry) => entry.url === url);
+  if (!file) return Response.error();
   try {
     // Don't serve a blank shell without JS or CSS. Missing install icons
     // invalidate readiness but must not prevent editing with the files left.
@@ -192,7 +287,34 @@ async function serve(file) {
   } catch {
     // Storage may have been disabled or evicted since the previous visit.
   }
+  if (document && !id && event.resultingClientId && (await anotherWindow(id))) {
+    // Firefox and WebKit don't identify the outgoing window during reload.
+    // Start a local document so the old one can leave, then require the new
+    // window to be the only client. No redirect or second navigation.
+    const stream = new ReadableStream({
+      async start(controller) {
+        controller.enqueue(new TextEncoder().encode("<!-- PicProper -->"));
+        let response = unavailable();
+        for (const delay of [20, 80, 200, 500]) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          const windows = await self.clients.matchAll();
+          if (!windows.some((client) => client.id === event.resultingClientId)) continue;
+          if (windows.length === 1)
+            response = await recover(file, document, editor, event.resultingClientId);
+          break;
+        }
+        controller.enqueue(new Uint8Array(await response.arrayBuffer()));
+        controller.close();
+      },
+    });
+    return new Response(stream, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
+  return recover(file, document, editor, id);
+}
+
+async function recover(file, document, editor, id) {
   try {
+    if (await anotherWindow(id)) throw new Error("Another editor is open");
     const controller = new AbortController();
     if (document) return await download(file, controller);
     // A stalled subresource can hold up page load before preparation starts.
@@ -206,17 +328,21 @@ async function serve(file) {
       clearTimeout(timeout);
     }
   } catch {
-    if (!document) return Response.error();
-    return new Response(
-      '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>PicProper</title><h1>PicProper isn’t available offline</h1><p>Reconnect and reload to restore the app. No photos are saved here.</p>',
-      { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
-    );
+    return document ? unavailable() : Response.error();
   }
+}
+
+function unavailable() {
+  return new Response(
+    '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>PicProper</title><h1>PicProper isn’t available offline</h1><p>Save your work and close other PicProper tabs. Reconnect and reload to restore the app. No photos are saved here.</p>',
+    { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
+  );
 }
 
 self.addEventListener("fetch", (event) => {
   const { method, url, headers } = event.request;
   if (method !== "GET" || headers.has("range")) return;
-  const file = url === scope ? documentFile : assets.find((entry) => entry.url === url);
-  if (file) event.respondWith(serve(file));
+  if (url === scope || (selected ?? target).assets.some((entry) => entry.url === url)) {
+    event.respondWith(serve(event, url === scope ? documentUrl : url));
+  }
 });

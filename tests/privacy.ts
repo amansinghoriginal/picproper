@@ -50,7 +50,14 @@ export async function inspect(page: Page, url: string, versions = [current]) {
         leaks.push("service worker");
       const names = await caches.keys();
       if (names.length !== versions.length) leaks.push("cache name");
-      for (const { version, expectedCache } of versions) {
+      for (const [index, { version, expectedCache }] of versions.entries()) {
+        if (index === 0) {
+          expectedCache.push({
+            path: "active-build.json",
+            type: "application/json",
+            hash: version,
+          });
+        }
         const name = `picproper:${location.pathname}:${version}`;
         if (!names.includes(name)) {
           leaks.push("cache name");

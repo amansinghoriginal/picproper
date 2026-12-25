@@ -42,6 +42,10 @@ function waiting(page: Page) {
   return page.evaluate(async () => (await navigator.serviceWorker.ready).waiting?.state);
 }
 
+async function installed(page: Page) {
+  expect(await waiting(page)).toBe("installed");
+}
+
 test("a complete update waits for all tabs and rollback uses the same path", async ({
   page,
   context,
@@ -73,7 +77,7 @@ test("a complete update waits for all tabs and rollback uses the same path", asy
 
     const first = await context.newPage();
     await open(first, host.url);
-    expect(await waiting(first)).toBe("installed");
+    await installed(first);
     expect(await inspect(first, host.url, [current, next])).toEqual([]);
 
     const requests = traffic();
@@ -115,7 +119,7 @@ test("a complete update waits for all tabs and rollback uses the same path", asy
     await host.start();
     const rollback = await context.newPage();
     await open(rollback, host.url, next);
-    expect(await waiting(rollback)).toBe("installed");
+    await installed(rollback);
     expect(await inspect(rollback, host.url, [next, current])).toEqual([]);
     await rollback.close();
     await host.stop();
@@ -135,6 +139,19 @@ for (const fault of ["corrupt", "interrupted", "incompatible model", "partial wr
     const host = await serveBuild("/");
     await context.addInitScript(observePrivacy, "");
     try {
+      if (fault === "interrupted") {
+        // Reproduce WebKit exposing an installing worker as "parsed" before
+        // the first statechange. The interrupted body must still be aborted.
+        host.control.worker += `
+          const state = Object.getOwnPropertyDescriptor(ServiceWorker.prototype, "state").get;
+          Object.defineProperty(ServiceWorker.prototype, "state", {
+            get() {
+              const value = state.call(this);
+              return value === "installing" ? "parsed" : value;
+            }
+          });
+        `;
+      }
       await open(page, host.url);
       host.publish(next);
       const { control } = host;
@@ -183,6 +200,93 @@ for (const fault of ["corrupt", "interrupted", "incompatible model", "partial wr
   });
 }
 
+for (const base of ["/", "/picproper/"]) {
+  test(`damage to a waiting update at ${base} preserves the prior release across activation`, async ({
+    page,
+    context,
+  }) => {
+    const host = await serveBuild(base);
+    await context.addInitScript(observePrivacy, "");
+    try {
+      await open(page, host.url);
+      host.publish(next);
+      await open(page, host.url);
+      await installed(page);
+      expect(await inspect(page, host.url, [current, next])).toEqual([]);
+      await page.evaluate(async ({ version, script }) => {
+        const cache = await window.inspectCache(`picproper:${location.pathname}:${version}`);
+        if (location.pathname === "/") await cache.put(script, new Response("damaged"));
+        else if (!(await cache.delete(script))) throw new Error("Missing waiting script");
+      }, next);
+      await page.getByRole("button", { name: /Privacy/ }).click();
+      await expect(page.getByRole("dialog")).toContainText("Ready to reopen offline");
+      await host.stop();
+      await expect(fetch(host.url)).rejects.toThrow();
+      await page.close();
+      const offline = await context.newPage();
+      await open(offline, host.url);
+      expect(await inspect(offline, host.url)).toEqual([]);
+      await offline.close();
+
+      await host.start();
+      const repairing = await context.newPage();
+      await open(repairing, host.url);
+      expect(await inspect(repairing, host.url, [current, next])).toEqual([]);
+      await repairing.close();
+      await host.stop();
+      const restored = await context.newPage();
+      await open(restored, host.url, next);
+      expect(await inspect(restored, host.url, [next])).toEqual([]);
+    } finally {
+      await host.stop();
+    }
+  });
+
+  test(`eviction at ${base} cannot trigger another tab's online fallback during editing`, async ({
+    page,
+    context,
+  }) => {
+    const host = await serveBuild(base, context);
+    await context.addInitScript(observePrivacy, "");
+    const attempts: string[] = [];
+    context.on("console", (message) => {
+      if (message.text() === "Connection attempt") attempts.push(message.text());
+    });
+    try {
+      await open(page, host.url);
+      host.publish(next);
+      await open(page, host.url);
+      await installed(page);
+      const traffic = () => host.control.requests - host.control.scriptChecks;
+      const requests = traffic();
+      await page.locator("input[type=file]").setInputFiles(png());
+      await page.getByRole("button", { name: "Place left eye" }).press("Enter");
+      await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+      const removed = await page.evaluate(async ({ version, script }) => {
+        const cache = await window.inspectCache(`picproper:${location.pathname}:${version}`);
+        return cache.delete(script);
+      }, current);
+      expect(removed).toBe(true);
+      const other = await context.newPage();
+      await other.goto(host.url);
+      await expect(other.getByText(/close other PicProper tabs/)).toBeVisible();
+      await expect(other.locator("script")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
+      expect(await waiting(page)).toBe("installed");
+      expect(traffic()).toBe(requests);
+      expect(attempts).toEqual([]);
+      await host.stop();
+      await other.close();
+      await page.close();
+      const offline = await context.newPage();
+      await open(offline, host.url, next);
+      expect(await inspect(offline, host.url, [next])).toEqual([]);
+    } finally {
+      await host.stop();
+    }
+  });
+}
+
 test("an evicted editor can recover when the host no longer serves its build", async ({
   page,
   context,
@@ -201,7 +305,7 @@ test("an evicted editor can recover when the host no longer serves its build", a
     await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
     await expect(page).toHaveTitle("Release B");
     await expect(page.locator("dialog [aria-live]")).toContainText("Offline reopening unavailable");
-    expect(await waiting(page)).toBe("installed");
+    await installed(page);
     await page.close();
     await host.stop();
     const offline = await context.newPage();
