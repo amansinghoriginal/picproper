@@ -36,7 +36,9 @@ Open **Photo tips** for photo and file guidance, **Help** for the whole process 
 
 The production build includes `help.html`, `privacy.html` and `about.html` alongside the editor. These pages work without JavaScript and include the full license and notices. The editor prepares them for offline reopening along with its own files. Reading a standalone page alone doesn’t install an offline copy.
 
-Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons for a closer look.
+Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons and pan arrows for a closer look.
+
+The controls report point positions, not what’s in the photo. You may need sighted help to place the marks, judge the photo and check the print preview.
 
 Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks. A failed replacement leaves the current photo and marks intact.
 

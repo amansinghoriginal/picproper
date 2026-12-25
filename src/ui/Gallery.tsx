@@ -39,20 +39,25 @@ export function Gallery({
   const next = session.next();
   const first = selected[0];
   const count = items.length;
+  const previousCount = useRef(0);
   const numberOf = (id: number) => items.findIndex((item) => item.id === id) + 1;
 
   useLayoutEffect(() => {
-    heading.current?.focus();
-    window.scrollTo(0, 0);
-  }, []);
+    // Adding files disables the picker trigger. Don't steal focus as each decode finishes.
+    if (count > previousCount.current) {
+      window.scrollTo(0, 0);
+      heading.current?.focus();
+    }
+    previousCount.current = count;
+  }, [count]);
 
   return (
     <>
       <div className="prompt">
-        <h1 tabIndex={-1} ref={heading}>
+        <h1 tabIndex={-1} ref={heading} aria-describedby="gallery-progress">
           {onAdd ? "Your photos" : "Sample photos"}
         </h1>
-        <p role="status" aria-atomic="true">
+        <p id="gallery-progress" role="status" aria-atomic="true">
           {count} {count === 1 ? "photo" : "photos"} · {selected.length} selected
           {skipped > 0 && ` · ${skipped} skipped`}
           {loading > 0 && ` · Opening ${loading}…`}

@@ -3,6 +3,7 @@ import type { Mark, Point } from "../core/geometry";
 import { usPassportPrint } from "../profiles/usPassportPrint";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
 import { PointTips } from "./Help";
+import { Pan } from "./Pan";
 import { fitView, inspect, maxZoom, PhotoBoard } from "./PhotoBoard";
 import "./align.css";
 
@@ -44,9 +45,22 @@ export function Align({
     };
 
   useLayoutEffect(() => {
-    board.current?.focus();
     window.scrollTo(0, 0);
+    board.current?.focus();
+    board.current?.scrollIntoView({ block: "nearest" });
   }, []);
+
+  function pan(dx: number, dy: number) {
+    const limit = (offset: number) => Math.max(1 - view.zoom, Math.min(0, offset));
+    setCursor(undefined);
+    setView({ ...view, x: limit(view.x - dx / 2), y: limit(view.y - dy / 2) });
+  }
+
+  function zoom(scale: number) {
+    const next = inspect(photo, position, scale);
+    setView(next);
+    if (next.zoom === 1 || next.zoom === maxZoom) board.current?.focus();
+  }
 
   function select(name: Mark, point?: Point) {
     setSelected(name);
@@ -103,7 +117,7 @@ export function Align({
             type="button"
             aria-label="Zoom out"
             disabled={view.zoom === 1}
-            onClick={() => setView(inspect(photo, position, view.zoom / 1.5))}
+            onClick={() => zoom(view.zoom / 1.5)}
           >
             −
           </button>
@@ -111,7 +125,10 @@ export function Align({
             type="button"
             aria-label="Fit photo"
             disabled={view.zoom === 1}
-            onClick={() => setView(fitView)}
+            onClick={() => {
+              setView(fitView);
+              board.current?.focus();
+            }}
           >
             Fit
           </button>
@@ -119,7 +136,7 @@ export function Align({
             type="button"
             aria-label="Zoom in"
             disabled={view.zoom === maxZoom}
-            onClick={() => setView(inspect(photo, position, view.zoom * 1.5))}
+            onClick={() => zoom(view.zoom * 1.5)}
           >
             +
           </button>
@@ -147,6 +164,9 @@ export function Align({
             Reset
           </button>
         </div>
+        {view.zoom > 1 && (
+          <Pan x={-view.x / (view.zoom - 1)} y={-view.y / (view.zoom - 1)} onPan={pan} />
+        )}
       </div>
       <div className="placement">
         <fieldset>

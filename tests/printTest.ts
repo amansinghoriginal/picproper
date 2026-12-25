@@ -28,7 +28,7 @@ export function installPrintFixture() {
   });
 }
 
-export async function alignSquareChart(page: Page) {
+export async function markSquareChart(page: Page) {
   await expect(page.getByRole("button", { name: "Place left eye" })).toBeFocused();
   // Shift advances 30 pixels. A 360-pixel head with 60 pixels above it fits the whole chart.
   for (const directions of [
@@ -42,6 +42,10 @@ export async function alignSquareChart(page: Page) {
     }
     await page.keyboard.press("Enter");
   }
+}
+
+export async function alignSquareChart(page: Page) {
+  await markSquareChart(page);
   await page.getByRole("button", { name: "Confirm four points" }).click();
 }
 

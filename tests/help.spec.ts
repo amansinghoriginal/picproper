@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Locator, test } from "@playwright/test";
 import { photoTips, usPassportPrint, warningText } from "../src/profiles/usPassportPrint";
+import { checkLayout, enlargeText, tabTo } from "./accessibility";
 import { png } from "./charts";
 import { serveBuild } from "./offlineServer";
 import { alignSquareChart } from "./printTest";
@@ -70,6 +71,9 @@ test.describe("without JavaScript", () => {
     }) => {
       await page.goto(url);
       await expect(page.getByText(/editor needs JavaScript/)).toBeVisible();
+      await checkLayout(page);
+      await enlargeText(page);
+      await checkLayout(page);
       const allowed = [style, mark, "help.html", "privacy.html", "about.html"];
       let unexpected = 0;
       await context.route("**/*", (route) => {
@@ -78,7 +82,8 @@ test.describe("without JavaScript", () => {
         return route.abort();
       });
       for (const name of pages) {
-        await page.getByRole("navigation").getByRole("link", { name }).click();
+        await tabTo(page, page.getByRole("navigation").getByRole("link", { name }));
+        await page.keyboard.press("Enter");
         await expect(page).toHaveURL(`${url}${name.toLowerCase()}.html`);
         await expect(page).toHaveTitle(`${name} · PicProper`);
         await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
@@ -98,7 +103,9 @@ test.describe("without JavaScript", () => {
           await expect(main.getByText(/service worker/)).toBeVisible();
         }
         if (name === "About") await checkSource(main);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+        await checkLayout(page);
+        await enlargeText(page);
+        await checkLayout(page);
       }
       expect(unexpected).toBe(0);
       await expect(page.getByRole("link", { name: /Open the editor/ })).toHaveAttribute(

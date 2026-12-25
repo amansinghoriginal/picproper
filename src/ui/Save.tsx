@@ -86,8 +86,8 @@ export function Save({
   const file = usePrintFile(queue, individual, index, snapshot.format);
 
   useLayoutEffect(() => {
-    heading.current?.focus();
     window.scrollTo(0, 0);
+    heading.current?.focus();
   }, []);
 
   if (!photo) return null;
@@ -105,7 +105,7 @@ export function Save({
   return (
     <>
       <div className="prompt">
-        <h1 ref={heading} tabIndex={-1}>
+        <h1 ref={heading} tabIndex={-1} aria-describedby="preview-summary">
           {queue.photos.length > 1
             ? "Save your photos"
             : individual
@@ -213,7 +213,14 @@ export function Save({
         </fieldset>
         {file.error && <p role="alert">{file.error}</p>}
         {file.retry ? (
-          <button type="button" className="choose" onClick={file.retry}>
+          <button
+            type="button"
+            className="choose"
+            onClick={() => {
+              file.retry?.();
+              heading.current?.focus();
+            }}
+          >
             Try again
           </button>
         ) : (

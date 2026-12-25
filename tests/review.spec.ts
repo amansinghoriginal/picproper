@@ -1,5 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { tabTo } from "./accessibility";
 import { png } from "./charts";
 
 test.use({ hasTouch: true });
@@ -177,6 +178,8 @@ test("an unreadable original blocks even a warning override, with a fresh retry"
   await expect(page.getByRole("alert")).toContainText("fresh copy");
   await expect(decision(page)).toHaveCount(0);
   await expect(tile(page)).toHaveCount(0);
-  await button(page, "Try again").click();
+  await tabTo(page, button(page, "Try again"));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Review your crop" })).toBeFocused();
   await expect(button(page, "Use anyway")).toBeVisible();
 });

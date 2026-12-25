@@ -214,7 +214,7 @@ input {
   cursor: pointer;
 }
 
-label span {
+.choices label span {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -405,9 +405,20 @@ footer a {
 input:focus-visible + span,
 button:focus-visible,
 summary:focus-visible,
+[tabindex="-1"]:focus-visible,
 a:focus-visible {
   outline: 3px solid #18223c;
   outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  button[aria-disabled="true"] {
+    color: GrayText;
+  }
+
+  dialog {
+    border: 2px solid CanvasText;
+  }
 }
 
 @media (max-width: 760px) {
@@ -598,6 +609,7 @@ a:focus-visible {
   text-underline-offset: 0.2em;
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
   flex-shrink: 1;
 }

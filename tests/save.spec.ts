@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { checkLayout, tabTo } from "./accessibility";
 import { marker, phoneChart, png } from "./charts";
 import { readMatchingSheet } from "./phone";
 import { alignSquareChart, stallDecode, tracePreview } from "./printTest";
@@ -78,6 +79,7 @@ test("offline save downloads exactly the verified sheet shown on screen", async 
   const save = button(page, "Save PNG");
   await expect(save).toBeEnabled();
   await expect(sheet(page)).toBeVisible();
+  await checkLayout(page);
   await expect(page.getByText(/Measure the black line/)).not.toBeVisible();
   await page.getByText("Printing tips").tap();
   await expect(page.getByText(/Measure the black line/)).toContainText("one inch");
@@ -147,7 +149,9 @@ test("failed verification blocks saving; an interrupted request never claims suc
   await expect(page.getByRole("alert")).toContainText("Couldn’t verify the PNG");
   await expect(sheet(page)).toHaveCount(0);
   await expect(button(page, "Save PNG")).toHaveCount(0);
-  await button(page, "Try again").click();
+  await tabTo(page, button(page, "Try again"));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Save your sheet" })).toBeFocused();
   await button(page, "Save PNG").click();
   await expect(page.getByRole("alert")).toContainText("Couldn’t start the download");
   await expect(page.getByRole("status")).toBeEmpty();
