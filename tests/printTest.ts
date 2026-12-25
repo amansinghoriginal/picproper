@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { build } from "vite";
+import { marker } from "./charts";
 
 declare global {
   interface Window {
@@ -81,25 +82,32 @@ export async function tracePreview(page: Page) {
 }
 
 export function stallDecode(page: Page, fail = false) {
-  return page.evaluateHandle((fail) => {
+  const error = fail ? marker : undefined;
+  return page.evaluateHandle((failure) => {
     let release = () => {};
     const resume = new Promise<void>((resolve) => {
       release = resolve;
     });
     let image: ImageBitmap | undefined;
+    let type: string | undefined;
     const decode = window.createImageBitmap;
     window.createImageBitmap = new Proxy(decode, {
       async apply(target, receiver, args) {
         window.createImageBitmap = decode;
+        if (args[0] instanceof Blob) type = args[0].type;
         image = await Reflect.apply(target, receiver, args);
         await resume;
-        if (fail) {
+        if (failure) {
           image?.close();
-          throw new DOMException("Synthetic decode failure", "InvalidStateError");
+          throw new DOMException(failure, "InvalidStateError");
         }
         return image;
       },
     });
-    return { release, width: () => image?.width };
-  }, fail);
+    return {
+      release,
+      width: () => image?.width,
+      decoded: () => image && { type, width: image.width, height: image.height },
+    };
+  }, error);
 }
