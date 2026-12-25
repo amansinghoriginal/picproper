@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
 import type { PhotoSession } from "../src/session/PhotoSession";
-import { malformedCharts, png } from "./charts";
+import { jpegChart, malformedCharts, png } from "./charts";
 
 declare global {
   interface Window {
@@ -76,6 +76,44 @@ test("full-size reads are upright, fresh, scoped to a revision and released", as
     released: [0, 0],
     reused: false,
   });
+});
+
+test("a JPEG with an appended gain map opens only the primary still", async ({ page }) => {
+  const primary = (await jpegChart(page))(1).buffer;
+  const empty = (await malformedCharts(page)).emptyScan;
+  const result = await page.evaluate(
+    async ({ primary, empty }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 24;
+      canvas.height = 16;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("No 2D context");
+      context.fillStyle = "#808080";
+      context.fillRect(0, 0, 24, 16);
+      const gain = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg"),
+      );
+      if (!gain) throw new Error("No JPEG encoder");
+      const session = new window.sessionModule.PhotoSession();
+      const withGain = (bytes: number[]) =>
+        new Blob([new Uint8Array(bytes), gain], { type: "image/jpeg" });
+      await session.select(withGain(primary));
+      session.edit();
+      const photo = session.snapshot().photo;
+      if (!photo) throw new Error("No primary image");
+      for (const invalid of [empty, primary.slice(0, -2)]) {
+        await session.select(withGain(invalid));
+        if (!session.isCurrent(photo) || !session.snapshot().error)
+          throw new Error("Accepted an empty scan or missing primary EOI");
+      }
+      return {
+        preview: [photo.preview.width, photo.preview.height],
+        full: await session.withOriginal(photo, (image) => [image.width, image.height]),
+      };
+    },
+    { primary: [...primary], empty: [...empty] },
+  );
+  expect(result).toEqual({ preview: [96, 64], full: [96, 64] });
 });
 
 test("malformed replacements leave the edited revision and its original intact", async ({

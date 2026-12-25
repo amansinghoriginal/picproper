@@ -22,6 +22,7 @@ export interface PhotoSource {
   readonly bytes: Blob;
   readonly width: number;
   readonly height: number;
+  readonly jpegEnd?: number;
   readonly pngExif?: { start: number; end: number; orientation: number };
 }
 
@@ -68,8 +69,9 @@ function checkJpeg(data: DataView) {
   while (offset < data.byteLength && data.getUint8(offset) === 0xff) {
     while (data.getUint8(offset) === 0xff) offset++;
     const marker = data.getUint8(offset++);
+    if (marker === 0xd8) break;
     if (marker === 0xd9) {
-      if (frame && scanned && offset === data.byteLength) return frame;
+      if (frame && scanned) return { ...frame, jpegEnd: offset };
       break;
     }
     const length = data.getUint16(offset);
@@ -121,11 +123,12 @@ export async function readPhoto(file: Blob): Promise<PhotoSource> {
   }
 }
 
-export async function decodePhoto({ bytes, width, height, pngExif }: PhotoSource) {
+export async function decodePhoto({ bytes, width, height, jpegEnd, pngExif }: PhotoSource) {
   try {
+    // Ultra HDR JPEGs can append a gain map after the primary still's EOI.
+    let source = jpegEnd && jpegEnd < bytes.size ? bytes.slice(0, jpegEnd, bytes.type) : bytes;
     // PNG eXIf support varies by engine. Omit it only from the decoder input,
     // then apply the tag once regardless of native orientation behavior.
-    let source = bytes;
     if (pngExif) {
       const { start, end } = pngExif;
       source = new Blob([bytes.slice(0, start), bytes.slice(end)], { type: bytes.type });
