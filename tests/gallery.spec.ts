@@ -196,7 +196,7 @@ test("add to one photo, skip, revisit, auto-advance and save a selected photo", 
   await approve(page);
   await expect(page.getByText(/3 photos · 2 selected · 1 skipped/)).toBeVisible();
   await check();
-  await button(page, "Preview photo 2").tap();
+  await button(page, "Preview 2 selected photos").tap();
   await expect(button(page, "Save PNG")).toBeEnabled();
   await button(page, /All photos/).tap();
   await button(page, /Open photo 1/i).tap();

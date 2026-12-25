@@ -1,7 +1,8 @@
 import { type CropResult, fitCrop, type Mark, type Point, type Size } from "../core/geometry";
 import { decodePhoto, makePreview, PhotoError, type PhotoSource, readPhoto } from "../core/photo";
 import { RenderError, renderTile } from "../core/render";
-import type { Age } from "../profiles/usPassportPrint";
+import { type Age, usPassportPrint } from "../profiles/usPassportPrint";
+import { maxCopies } from "./PrintQueue";
 import {
   type Approval,
   automatic,
@@ -33,6 +34,7 @@ export interface Revision {
 export interface Photo extends Revision {
   readonly loading?: false;
   readonly skipped: boolean;
+  readonly copies: number;
   readonly width: number;
   readonly height: number;
   readonly preview: HTMLCanvasElement;
@@ -333,6 +335,13 @@ export class PhotoSession {
     });
   }
 
+  setCopies(approval: Approval, copies: number) {
+    if (!Number.isInteger(copies) || copies < 1 || copies > maxCopies || !this.isApproved(approval))
+      return;
+    const item = this.#state.items.find((item) => item.id === approval.id);
+    if (item && !item.loading && item.copies !== copies) this.#replace({ ...item, copies });
+  }
+
   // Serialize full-size decodes, including replacements, even after a failed operation.
   #run<T>(operation: () => Promise<T>) {
     const result = this.#idle.then(operation);
@@ -396,6 +405,7 @@ export class PhotoSession {
             id,
             revision: 0,
             skipped: false,
+            copies: usPassportPrint.requirements.copies,
             width: image.width,
             height: image.height,
             preview: makePreview(image),

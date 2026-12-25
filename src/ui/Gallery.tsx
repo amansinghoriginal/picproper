@@ -10,7 +10,7 @@ function progress(photo: Photo) {
   return count ? `${count} of 4 points` : "Not started";
 }
 
-function Thumbnail({ photo }: { photo: Photo }) {
+export function Thumbnail({ photo }: { photo: Photo }) {
   const holder = useRef<HTMLSpanElement>(null);
   const image = (photo.review?.approval && photo.review.pixels?.canvas) ?? photo.preview;
   useLayoutEffect(() => {
@@ -64,14 +64,11 @@ export function Gallery({
             Continue with photo {numberOf(next.id)}
           </button>
         ) : first ? (
-          <>
-            <button className="choose" type="button" onClick={() => onOpen(first.id, true)}>
-              Preview photo {numberOf(first.id)}
-            </button>
-            <p className="file-note">
-              Each sheet prints one photo twice. Open any selected photo to preview its sheet.
-            </p>
-          </>
+          <button className="choose" type="button" onClick={() => onOpen(first.id, true)}>
+            {selected.length === 1
+              ? `Preview photo ${numberOf(first.id)}`
+              : `Preview ${selected.length} selected photos`}
+          </button>
         ) : (
           !loading && <p>Open a skipped photo to include it again.</p>
         )}

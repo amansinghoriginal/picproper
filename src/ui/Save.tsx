@@ -1,156 +1,288 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { encodePng, PngError, type VerifiedPng } from "../core/exportPng";
-import { printSheet, renderSheet } from "../core/render";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PhotoSession } from "../session/PhotoSession";
+import { maxCopies, type PrintQueue, printQueue } from "../session/PrintQueue";
 import type { Approval } from "../session/Review";
+import { Thumbnail } from "./Gallery";
+import { usePrintFile } from "./usePrintFile";
 import "./save.css";
 
+const quantities = Array.from({ length: maxCopies }, (_, i) => i + 1);
+
+function status(file: ReturnType<typeof usePrintFile>, kind?: string) {
+  if (file.error) return;
+  if (file.busy) return "Checking all photos…";
+  if (file.requested) {
+    const what = file.requested === 1 ? "Download" : `${file.requested} downloads`;
+    return `${what} requested. Check your downloads.`;
+  }
+  if (!file.ready) return "Checking the print file…";
+  const action = kind ? `Save this ${kind}` : "Ready to save";
+  return `${action} · ${file.size.width} × ${file.size.height} pixels`;
+}
+
+function Copies({
+  queue,
+  onChange,
+}: {
+  queue: PrintQueue;
+  onChange: (approval: Approval, copies: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Print copies</summary>
+      <p>Copies stay together. An odd total gets one spare on the last sheet.</p>
+      {open &&
+        queue.photos.map(({ approval, number, copies, photo }) => (
+          <div className="copies" key={approval.id}>
+            <Thumbnail photo={photo} />
+            <label htmlFor={`copies-${number}`}>
+              <span className="visually-hidden">Copies of </span>Photo {number}
+            </label>
+            <select
+              id={`copies-${number}`}
+              value={copies}
+              onChange={(event) => onChange(approval, Number(event.currentTarget.value))}
+            >
+              {quantities.map((quantity) => (
+                <option key={quantity}>{quantity}</option>
+              ))}
+            </select>
+          </div>
+        ))}
+    </details>
+  );
+}
+
 export function Save({
-  approval,
   session,
-  pending,
+  approval,
   onReview,
 }: {
-  approval: Approval;
   session: PhotoSession;
-  pending: boolean;
-  onReview: () => void;
+  approval: Approval;
+  onReview: (id: number) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const preview = useRef<HTMLCanvasElement>(null);
-  const url = useRef<string | null>(null);
-  const [file, setFile] = useState<VerifiedPng>();
-  const [error, setError] = useState<string>();
-  const [requested, setRequested] = useState(false);
-  const retry = !file && !!error;
+  const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
+  const snapshot = session.snapshot();
+  const queue = useMemo(() => printQueue(session, snapshot), [session, snapshot]);
+  const [individual, setIndividual] = useState(false);
+  const [page, setPage] = useState(() => {
+    const first = queue.photos.find((entry) => entry.approval === approval);
+    return Math.floor((first?.start ?? 0) / 2);
+  });
+  const count = individual ? queue.photos.length : queue.sheets;
+  const index = Math.min(page, count - 1);
+  const sheet = individual ? undefined : queue.sheet(index);
+  const photo = sheet?.left ?? queue.photos[index];
+  const file = usePrintFile(queue, individual, index);
 
   useLayoutEffect(() => {
     heading.current?.focus();
     window.scrollTo(0, 0);
   }, []);
 
-  useLayoutEffect(() => {
-    const canvas = preview.current;
-    if (!canvas || retry) return;
-    const controller = new AbortController();
-    const current = () => !controller.signal.aborted && session.isApproved(approval);
-    setFile(undefined);
-    setError(undefined);
-    setRequested(false);
+  if (!photo) return null;
+  const kind = individual ? "photo" : "sheet";
+  const summary = sheet
+    ? sheet.left === sheet.right
+      ? `Photo ${photo.number} twice${sheet.spare ? " · 1 spare" : ""}`
+      : `Photo ${photo.number} + Photo ${sheet.right.number}`
+    : `Photo ${photo.number}`;
 
-    async function prepare(canvas: HTMLCanvasElement) {
-      try {
-        if (!current()) return;
-        const png = await encodePng(renderSheet(approval.tile), controller.signal);
-        if (!current()) return;
-        // Decode the verified bytes directly, without enabling image URLs during editing.
-        const image = await createImageBitmap(png);
-        try {
-          if (!current()) return;
-          if (image.width !== printSheet.width || image.height !== printSheet.height) {
-            throw new Error("Unexpected sheet size");
-          }
-          canvas.width = image.width;
-          canvas.height = image.height;
-          const context = canvas.getContext("2d");
-          if (!context) throw new Error("Missing canvas");
-          context.drawImage(image, 0, 0);
-          setFile(png);
-        } finally {
-          image.close();
-        }
-      } catch (failure) {
-        if (!current()) return;
-        setError(
-          failure instanceof PngError ? failure.message : "Couldn’t preview the sheet. Try again.",
-        );
-      }
-    }
-    if (!pending) void prepare(canvas);
-    return () => {
-      controller.abort();
-      canvas.width = canvas.height = 0;
-      if (url.current) URL.revokeObjectURL(url.current);
-      url.current = null;
-    };
-  }, [approval, session, pending, retry]);
-
-  function download() {
-    if (!file || !session.isApproved(approval)) return;
-    try {
-      // Keep this URL alive until leaving the sheet: browsers may read it after click().
-      url.current ??= URL.createObjectURL(file);
-      const link = document.createElement("a");
-      link.download = "picproper-4x6.png";
-      link.href = url.current;
-      if (!session.isApproved(approval)) return;
-      link.click();
-      setError(undefined);
-      setRequested(true);
-    } catch {
-      setError("Couldn’t start the download. Try saving again.");
-    }
+  function move(step: number) {
+    if (index + step >= 0 && index + step < count) setPage(index + step);
   }
 
   return (
     <>
       <div className="prompt">
         <h1 ref={heading} tabIndex={-1}>
-          Save your sheet
+          {queue.photos.length > 1
+            ? "Save your photos"
+            : individual
+              ? "Save your photo"
+              : "Save your sheet"}
         </h1>
-        <p>Two 2 × 2 inch photos on one 4 × 6 print.</p>
+        <p>
+          {individual
+            ? "One 2 × 2 inch file per photo, without guides."
+            : "Two 2 × 2 inch photos per 4 × 6 print."}
+        </p>
       </div>
-      <div className="workspace sheet-mat">
-        <canvas
-          ref={preview}
-          role="img"
-          aria-label="Print sheet with two matching photos, cutting guides and a one-inch line"
-          hidden={!file}
-        />
-        {!file && <p>{error ? "Preview unavailable" : "Preparing preview…"}</p>}
+      <div className="workspace prints">
+        <div
+          className={`sheet-mat${individual ? " single" : ""}`}
+          onPointerDown={(event) => {
+            swipe.current =
+              event.isPrimary && event.button === 0
+                ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+                : null;
+          }}
+          onPointerCancel={() => {
+            swipe.current = null;
+          }}
+          onPointerUp={(event) => {
+            const start = swipe.current;
+            swipe.current = null;
+            if (!start || start.id !== event.pointerId) return;
+            const dx = event.clientX - start.x;
+            if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(event.clientY - start.y))
+              move(dx < 0 ? 1 : -1);
+          }}
+        >
+          <canvas
+            ref={file.preview}
+            role="img"
+            aria-label={
+              individual
+                ? `${summary}, square crop without guides`
+                : `Print sheet: ${summary}, cutting guides and a one-inch line`
+            }
+            hidden={!file.ready}
+          />
+          {!file.ready && <p>{file.error ? "Preview unavailable" : "Preparing preview…"}</p>}
+        </div>
+        <div className="pagination">
+          {count > 1 && (
+            <button
+              type="button"
+              aria-label={`Previous ${kind}`}
+              aria-disabled={!index}
+              onClick={() => move(-1)}
+            >
+              <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="m15 5-7 7 7 7" />
+              </svg>
+            </button>
+          )}
+          <p id="preview-summary" aria-live="polite" aria-atomic="true">
+            {count > 1 && (
+              <strong>
+                {individual ? "File" : "Sheet"} {index + 1} of {count}
+              </strong>
+            )}
+            {summary}
+          </p>
+          {count > 1 && (
+            <button
+              type="button"
+              aria-label={`Next ${kind}`}
+              aria-disabled={index + 1 === count}
+              onClick={() => move(1)}
+            >
+              <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
       <div className="placement decision">
-        {error && <p role="alert">{error}</p>}
-        {retry ? (
-          <button
-            type="button"
-            className="choose"
-            disabled={pending}
-            onClick={() => setError(undefined)}
-          >
+        <fieldset>
+          <legend className="visually-hidden">Save as</legend>
+          <div className="choices output">
+            {["Print sheets", "Individual"].map((label, i) => (
+              <label key={label}>
+                <input
+                  type="radio"
+                  name="output"
+                  checked={individual === (i === 1)}
+                  onChange={() => {
+                    setIndividual(i === 1);
+                    setPage(individual ? Math.floor(photo.start / 2) : queue.photos.indexOf(photo));
+                  }}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {file.error && <p role="alert">{file.error}</p>}
+        {file.retry ? (
+          <button type="button" className="choose" onClick={file.retry}>
             Try again
           </button>
         ) : (
-          <button type="button" className="choose" disabled={!file || pending} onClick={download}>
+          <button
+            type="button"
+            className="choose"
+            disabled={!file.ready || file.busy}
+            aria-describedby="preview-summary"
+            onClick={file.save}
+          >
             <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
             </svg>
             Save PNG
           </button>
         )}
+        {individual && count > 1 && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={file.saveAll}
+            disabled={!file.ready || file.busy}
+          >
+            Save all {count} photos
+          </button>
+        )}
         <p className="file-note" role="status">
-          {!error &&
-            (requested
-              ? "Check your downloads. If the file is missing, try saving again."
-              : file
-                ? `Ready to save · ${printSheet.width} × ${printSheet.height} pixels`
-                : "Checking the print file…")}
+          {status(file, count > 1 ? kind : undefined)}
         </p>
-        <button type="button" className="secondary" onClick={onReview}>
-          Back to review
-        </button>
-        <details>
-          <summary>Printing tips</summary>
-          <p>
-            Order a standard 4 × 6 inch color print on matte or glossy photo paper. Turn off
-            cropping, scaling and automatic enhancements.
-          </p>
-          <p>
-            Measure the black line below the photos on the print. It should be exactly{" "}
-            <strong>one inch</strong>. If not, check the print size and reprint without scaling.
-          </p>
-          <p>Cut along the guides. Each square should measure 2 × 2 inches.</p>
-        </details>
+        {file.separate.length > 0 && (
+          <details>
+            <summary>Missing files? Save separately</summary>
+            {file.separate.map((save, i) => (
+              <button
+                type="button"
+                className="secondary"
+                onClick={save}
+                key={queue.photos[i]?.number}
+              >
+                Save photo {queue.photos[i]?.number}
+              </button>
+            ))}
+          </details>
+        )}
+        {!individual && (
+          <Copies
+            queue={queue}
+            onChange={(selection, copies) => {
+              session.setCopies(selection, copies);
+              setPage(0);
+            }}
+          />
+        )}
+        <div className="review-links">
+          <button type="button" className="secondary" onClick={() => onReview(photo.approval.id)}>
+            {snapshot.items.length === 1 ? "Back to review" : `Review photo ${photo.number}`}
+          </button>
+          {sheet && sheet.right !== photo && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => onReview(sheet.right.approval.id)}
+            >
+              Review photo {sheet.right.number}
+            </button>
+          )}
+        </div>
+        {!individual && (
+          <details>
+            <summary>Printing tips</summary>
+            <p>
+              Order a standard 4 × 6 inch color print on matte or glossy photo paper. Turn off
+              cropping, scaling and automatic enhancements.
+            </p>
+            <p>
+              Measure the black line below the photos on the print. It should be exactly{" "}
+              <strong>one inch</strong>. If not, check the print size and reprint without scaling.
+            </p>
+            <p>Cut along the guides. Each square should measure 2 × 2 inches.</p>
+          </details>
+        )}
       </div>
     </>
   );

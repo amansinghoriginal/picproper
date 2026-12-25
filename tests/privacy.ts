@@ -6,6 +6,23 @@ import { observePrivacy } from "./observePrivacy";
 export const root = "http://127.0.0.1:4173/";
 export const subpath = "http://127.0.0.1:4174/picproper/";
 
+export function watchDownloadUrls(page: Page) {
+  return page.evaluateHandle(() => {
+    const active = new Set<string>();
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = (file) => {
+      const url = createObjectURL(file);
+      active.add(url);
+      return url;
+    };
+    URL.revokeObjectURL = (url) => {
+      active.delete(url);
+      revokeObjectURL(url);
+    };
+    return active;
+  });
+}
+
 function startupFiles(url: string) {
   const files = readdirSync("dist/assets");
   function asset(pattern: RegExp) {

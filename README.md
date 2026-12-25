@@ -10,7 +10,7 @@ PicProper is a free, open-source browser app **in development**. The first relea
 
 1. Choose one or more photos from your device for the same age group.
 2. Mark both eyes, the top of the head and the chin, then review the crop.
-3. Preview and save a 4 × 6 inch PNG sheet with two matching 2 × 2 inch photos and cutting guides.
+3. Preview and save 4 × 6 inch PNG sheets with two photos and cutting guides, or separate 2 × 2 inch PNGs without guides.
 
 ## Privacy
 
@@ -28,9 +28,13 @@ Confirm all four points together to review the clean crop. Undo reverses one poi
 
 Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. Check the measurements and photo tips as needed. **Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review.
 
-In a batch, using or skipping a photo advances to the next undecided one. Return to **All photos** to add, remove or revisit photos. Open a skipped photo to reconsider it, or a selected one to preview its sheet. Changing age guidance clears all print selections. Each sheet currently prints one selected photo twice.
+In a batch, using or skipping a photo advances to the next undecided one. Return to **All photos** to add, remove or revisit photos. Open a skipped photo to reconsider it. Changing age guidance clears all print selections.
 
-Check the sheet preview and select **Save PNG**. Look in your browser’s downloads for `picproper-4x6.png`. Order a standard 4 × 6 inch print without cropping or scaling. Before cutting, measure the black line below the photos: it should be exactly one inch. Open **Printing tips** for details.
+**Print sheets** pairs selected photos in import order. Use **Print copies** to change the number of copies of each photo. If one space is left, the last photo fills it for free. Swipe the preview or use the arrows to check each sheet. Choose **Save PNG** on each one. Look in your browser’s downloads for `picproper-4x6.png` or numbered sheets.
+
+Order a standard 4 × 6 inch print without cropping or scaling. Before cutting, measure the black line below the photos: it should be exactly one inch. Open **Printing tips** for details.
+
+Choose **Individual** to save just the photo shown or **Save all** for one clean 600 × 600 PNG per selection. Print counts and spares don’t apply. If your browser blocks multiple downloads, open **Missing files? Save separately** and choose the missing photos.
 
 Import limits are 32 MiB, 25 megapixels and 8,192 pixels per side. Your phone may supply a compatible JPEG instead of the original. If the browser can’t open the file or verify its colors, use your device’s photo editor to export a high-quality JPEG copy in sRGB, without filters or retouching. Keep the original. No upload or online converter is needed.
 
