@@ -112,10 +112,13 @@ export function Welcome() {
         </div>
         {batch && photo ? (
           <button type="button" className="secondary all-photos" onClick={() => open()}>
-            All photos{" "}
-            <span aria-live="polite">
-              · {items.indexOf(photo) + 1} of {items.length}
-            </span>
+            All photos
+            {!approval && (
+              <span aria-live="polite">
+                {" "}
+                · {items.indexOf(photo) + 1} of {items.length}
+              </span>
+            )}
           </button>
         ) : (
           <span className="document">
@@ -137,14 +140,12 @@ export function Welcome() {
             onAdd={() => picker.current?.click()}
             onOpen={open}
           />
+        ) : approval && pending ? (
+          <div className="prompt">
+            <h1>Opening photo…</h1>
+          </div>
         ) : approval ? (
-          <Save
-            key={approval.id}
-            approval={approval}
-            session={session}
-            pending={pending}
-            onReview={() => setView("review")}
-          />
+          <Save key={approval.id} approval={approval} session={session} onReview={open} />
         ) : photo && review ? (
           <Review
             key={photo.id}

@@ -70,7 +70,11 @@ Before returning a `VerifiedPng` (an `image/png` Blob), the encoder rereads the 
 
 The [browser tests](../tests/png.spec.ts) use a separate [Node PNG reader](../tests/readPrintPng.ts) to check colors, both copies and the one-inch line. They also substitute malformed files and incorrect decoder results before verification.
 
-For one photo, [Save](../src/ui/Save.tsx) builds the sheet from the approved tile and decodes the verified Blob directly into a preview canvas. Only **Save PNG** creates a local download URL for that Blob. Leaving the sheet, starting a replacement or resetting releases the canvas and revokes the URL. A browser may cancel a download after taking the request, so the app asks people to check their downloads rather than reporting success.
+The [print queue](../src/session/PrintQueue.ts) records one range per approval in import order. `session.setCopies(approval, count)` changes the range without changing the approved crop. Use 1–99 copies per photo. Resolve just the two slots of the requested sheet against these ranges, repeating the last tile only to fill an odd slot. Individual files use the approval list directly.
+
+[Save](../src/ui/Save.tsx) decodes the verified Blob directly into a preview canvas. [File preparation](../src/ui/usePrintFile.ts) keeps only the current sheet. In Individual mode it reuses verified tiles for the same queue, at most one file per approved photo. **Save all** prepares them serially and verifies the whole set before requesting any downloads. Only a save action creates local download URLs. Browsers can silently block multiple downloads, so offer separate buttons and ask people to check their downloads rather than reporting success.
+
+Each preview owns an abort signal, its canvas contents and its download URLs. Changing page, queue or output, starting a replacement or leaving Save aborts the work, clears the canvas and revokes those URLs. After asynchronous work and before each download, check the signal, the exact session snapshot and every approval: a changed copy count can leave every approval valid but produce different sheets.
 
 ## Adding documents
 
@@ -91,7 +95,7 @@ The [production build](../vite.config.ts) uses cumulative Content Security Polic
 2. After page load and logo decoding, [block further resource loads](../src/startup.ts) except for local `blob:` workers. Only then start the bundled [PNG compressor](../src/core/compress.ts). A Blob worker inherits the policies in effect at creation, including the ban on connections and even same-origin script imports. A worker loaded from a separate HTTP URL would need its **own** response policy.
 3. Wait for readiness or stop the worker on failure or after three seconds. Revoke the script URL and block new workers before enabling selection. The restrictions remain through reset. They do not block explicit navigation such as following the GitHub link.
 
-Only the checked raster goes to the compressor, not the original file or name. Each job returns compressed rows without retaining session state. The page keeps its own pixel snapshot and performs all [output checks](#verified-pngs). If the worker is unavailable, busy or fails, the same compression code runs on the page for a current sheet only. Leaving or replacing a sheet aborts its job, terminating a busy worker rather than retrying discarded pixels. Page exit also terminates an idle worker. Subsequent exports use the page without restarting the worker or relaxing policy.
+Only the checked raster goes to the compressor, not the original file or name. Each job returns compressed rows without retaining session state. The page keeps its own pixel snapshot and performs all [output checks](#verified-pngs). If the worker is unavailable, busy or fails, the same compression code runs on the page for a current file only. Leaving or replacing a preview aborts its job, terminating a busy worker rather than retrying discarded pixels. Page exit also terminates an idle worker. Subsequent exports use the page without restarting the worker or relaxing policy.
 
 Use standalone models rather than the full MediaPipe SDK. The web SDK tested (1.4.0) attempted to send usage metrics even with local assets. Blocking telemetry is not a substitute for removing it. Verify the exact runtime and model files on every upgrade.
 

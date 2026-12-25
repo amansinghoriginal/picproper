@@ -3,7 +3,9 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { marker, phoneChart, png } from "./charts";
 import { readMatchingSheet } from "./phone";
+import { alignSquareChart, stallDecode } from "./printTest";
 import { subpath } from "./privacy";
+import { readPrintPng } from "./readPrintPng";
 
 test.use({ hasTouch: true });
 
@@ -15,20 +17,7 @@ async function review(page: Page) {
   await expect(button(page, "Choose a photo")).toBeEnabled();
   await page.context().setOffline(true);
   await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
-  await expect(button(page, "Place left eye")).toBeFocused();
-  // Shift advances 30 pixels. A 360-pixel head with 60 pixels above it fits the whole chart.
-  for (const directions of [
-    "Left Left Up Up",
-    "Right Right Up Up",
-    "Up ".repeat(8),
-    "Down ".repeat(4),
-  ]) {
-    for (const direction of directions.trim().split(" ")) {
-      await page.keyboard.press(`Shift+Arrow${direction}`);
-    }
-    await page.keyboard.press("Enter");
-  }
-  await button(page, "Confirm four points").click();
+  await alignSquareChart(page);
   await expect(page.getByRole("img", { name: /Square crop/ })).toBeVisible();
   await expect(button(page, "Use this photo")).toBeEnabled();
 }
@@ -141,6 +130,25 @@ test("offline save downloads exactly the verified sheet shown on screen", async 
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(axe.violations).toEqual([]);
+
+  await page.getByRole("radio", { name: "Individual" }).check();
+  await expect(save).toBeEnabled();
+  await expect(page.getByRole("img", { name: /square crop without guides/ })).toBeVisible();
+  await expect(button(page, "Next photo")).toHaveCount(0);
+  const individual = page.waitForEvent("download");
+  await save.click();
+  const tile = await individual;
+  expect(downloads).toEqual(["picproper-4x6.png", "picproper-2x2-1.png"]);
+  const file = await readFile(await tile.path());
+  expect(file.equals(Buffer.from(await preview.evaluate((read) => read())))).toBe(true);
+  const photo = readPrintPng(file, 600, 600);
+  const print = readPrintPng(downloaded, 1800, 1200);
+  for (let y = 0; y < 600; y++) {
+    const start = ((300 + y) * 1800 + 150) * 3;
+    expect(
+      photo.subarray(1800 * y, 1800 * (y + 1)).equals(print.subarray(start, start + 1800)),
+    ).toBe(true);
+  }
 });
 
 test("failed verification blocks saving; an interrupted request never claims success", async ({
@@ -170,23 +178,7 @@ test("failed verification blocks saving; an interrupted request never claims suc
 
 test("editing during encoding discards the late verification result", async ({ page }) => {
   await review(page);
-  const gate = await page.evaluateHandle(() => {
-    let release = () => {};
-    const resume = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let image: ImageBitmap | undefined;
-    const decode = window.createImageBitmap;
-    window.createImageBitmap = new Proxy(decode, {
-      async apply(target, receiver, args) {
-        window.createImageBitmap = decode;
-        image = await Reflect.apply(target, receiver, args);
-        await resume;
-        return image;
-      },
-    });
-    return { release, width: () => image?.width };
-  });
+  const gate = await stallDecode(page);
   await button(page, "Use this photo").click();
   await expect.poll(() => gate.evaluate((probe) => probe.width())).toBe(1800);
   await expect(button(page, "Save PNG")).toBeDisabled();

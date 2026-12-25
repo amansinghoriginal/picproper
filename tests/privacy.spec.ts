@@ -1,7 +1,7 @@
 import { setTimeout } from "node:timers/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { marker, png } from "./charts";
-import { openPrivate, root, subpath } from "./privacy";
+import { openPrivate, root, subpath, watchDownloadUrls } from "./privacy";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
@@ -363,20 +363,7 @@ test("connected and disconnected production sessions stay private through exit",
       cases.map(async ({ url, offline, context }) => {
         const session = await openPrivate(context, url, offline);
         const { page, check } = session;
-        const urls = await page.evaluateHandle(() => {
-          const active = new Set<string>();
-          const { createObjectURL, revokeObjectURL } = URL;
-          URL.createObjectURL = (file) => {
-            const url = createObjectURL(file);
-            active.add(url);
-            return url;
-          };
-          URL.revokeObjectURL = (url) => {
-            active.delete(url);
-            revokeObjectURL(url);
-          };
-          return active;
-        });
+        const urls = await watchDownloadUrls(page);
         const age = offline ? "Baby" : "Child";
         await page.getByRole("radio", { name: age }).check();
         await expect(page.getByRole("status")).toContainText(

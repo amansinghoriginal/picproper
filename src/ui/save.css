@@ -1,18 +1,122 @@
+.prints {
+  align-self: center;
+  min-width: 0;
+}
+
 .sheet-mat {
   display: grid;
   place-items: center;
-  align-self: center;
   width: 100%;
   aspect-ratio: 3 / 2;
   background: #e8ecf5;
   border-radius: 1.25rem;
   padding: clamp(0.875rem, 2.5vw, 2rem);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
 }
 
 .sheet-mat canvas {
   width: 100%;
   min-width: 0;
   box-shadow: 0 0.25rem 1.25rem #18223c24;
+}
+
+.sheet-mat.single canvas {
+  width: min(68%, 600px);
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination p {
+  width: min(12rem, 100%);
+  font-size: 0.9375rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.pagination strong {
+  display: block;
+  color: #18223c;
+  font-size: 1rem;
+}
+
+.pagination button,
+.copies select {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  border-radius: 0.75rem;
+  background: white;
+  border: 1px solid #cdd2df;
+}
+
+.pagination button[aria-disabled="true"],
+.decision .secondary:disabled {
+  cursor: default;
+  background: none;
+  color: var(--muted);
+}
+
+.pagination button[aria-disabled="false"]:hover {
+  background: #eff2ff;
+}
+
+.choices.output {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 0.75rem;
+}
+
+.output label span {
+  min-height: 44px;
+}
+
+.review-links {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.copies {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.copies .thumbnail {
+  width: 3rem;
+  margin: 0;
+}
+
+.copies select {
+  width: 5rem;
+  height: 44px;
+  margin-left: auto;
+  font: inherit;
+  color: inherit;
+  border-color: var(--muted);
+  padding: 0 0.5rem;
+  cursor: pointer;
+}
+
+.copies select:focus-visible {
+  outline: 3px solid #18223c;
+  outline-offset: 2px;
+}
+
+@media (min-width: 761px) and (min-height: 560px) {
+  .prints {
+    position: sticky;
+    top: 1rem;
+    align-self: start;
+  }
 }
 
 @media (max-width: 760px) {
