@@ -22,7 +22,9 @@ Use [`photoAccept`](../src/core/photo.ts) on file pickers. This is a hint only: 
 
 For [HEVC stills in HEIF](../src/core/heif.ts), check the container, image dimensions and primary item’s properties before native decoding. A grid can describe several small tiles before the full image. Use the browser’s primary still and `from-image` rotation, check the upright dimensions against `ispe` and `irot`, and never rotate again from EXIF. Reject sequences, video tracks and incompatible files. No bundled codec or converter.
 
-Treat untagged JPEG/PNG and unspecified HEIF NCLX primaries and transfer (2/2) as ordinary SDR. Support sRGB and Display P3 matrix ICC profiles with sRGB transfer curves, plus HEIF NCLX sRGB (1/13) and Display P3 (12/13). Limit PNG profiles to 64 KiB inflated and JPEG profiles to one segment. Reject unsupported profiles, conflicting tags and HDR transfer functions rather than guessing a tone map.
+Support sRGB and Display P3 matrix ICC display profiles (v2 or v4) with sRGB transfer curves. Limit PNG profiles to 64 KiB inflated and JPEG profiles to one segment. Without ICC, check JPEG EXIF: reject unsupported color spaces and DCF `R03` (Adobe RGB), not an uncalibrated value alone. Treat untagged JPEG/PNG as ordinary SDR.
+
+For HEIF NCLX, accept only the tested full-range matrix 6 with sRGB (1/13), Display P3 (12/13) or unspecified SDR (2/2) primaries and transfer. An incompatible matrix can produce a black frame even when the browser reports success. Reject unsupported profiles, conflicting tags and HDR transfer functions rather than guessing a tone map.
 
 A successful decode does not prove color management. For P3, [check four reference colors](../src/core/color.ts) through the same container, profile signaling, bitmap decoder and sRGB canvas before each read. Draw the still with its profile intact into an 8-bit SDR sRGB surface, combining any PNG rotation with that draw. The export encoder only sees the converted pixels. If the check fails, ask for a high-quality sRGB JPEG made on the device.
 

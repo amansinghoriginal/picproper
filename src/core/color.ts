@@ -9,16 +9,28 @@ function closeTo(actual: number[], expected: number[]) {
 // ICC matrix profiles use D50-adapted XYZ colorants. The description is
 // neither standardized nor authoritative, and the matrix alone misses HDR.
 export function checkProfile(profile: DataView) {
+  // Browsers can silently ignore even a familiar matrix if, for example,
+  // the profile advertises a printer class or an unsupported ICC version.
   if (
+    profile.byteLength < 132 ||
     profile.byteLength !== profile.getUint32(0) ||
+    ![2, 4].includes(profile.getUint8(8)) ||
+    profile.getUint8(9) > 0x4f ||
+    profile.getUint16(10) !== 0 ||
+    profile.getUint32(12) !== 0x6d6e7472 || // mntr
     profile.getUint32(36) !== 0x61637370 || // acsp
     profile.getUint32(16) !== 0x52474220 || // RGB
-    profile.getUint32(20) !== 0x58595a20 // XYZ
+    profile.getUint32(20) !== 0x58595a20 || // XYZ
+    profile.getUint32(64) > 3 ||
+    !closeTo(
+      [68, 72, 76].map((i) => profile.getInt32(i) / 65536),
+      [0.9642, 1, 0.8249],
+    )
   )
     throw new UnsupportedColor();
   const tags = new Map<string, DataView>();
   const count = profile.getUint32(128);
-  if (count > 128) throw new UnsupportedColor();
+  if (count > 128 || 132 + count * 12 > profile.byteLength) throw new UnsupportedColor();
   for (let i = 0; i < count; i++) {
     const offset = 132 + i * 12;
     const name = String.fromCharCode(
@@ -26,7 +38,14 @@ export function checkProfile(profile: DataView) {
     );
     const start = profile.getUint32(offset + 4);
     const size = profile.getUint32(offset + 8);
-    if (start + size > profile.byteLength || tags.has(name) || /^(A2B|D2B)/.test(name))
+    if (
+      start < 132 + count * 12 ||
+      start % 4 ||
+      size < 8 ||
+      start + size > profile.byteLength ||
+      tags.has(name) ||
+      /^(A2B|D2B)/.test(name)
+    )
       throw new UnsupportedColor();
     tags.set(name, new DataView(profile.buffer, profile.byteOffset + start, size));
   }

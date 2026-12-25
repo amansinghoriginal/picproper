@@ -10,6 +10,11 @@ const heic = Buffer.from(colorCharts.nclx, "base64");
 const srgb = Buffer.from(heic);
 srgb.writeUInt16BE(1, srgb.indexOf("nclx") + 4);
 const jpeg = Buffer.from(colorCharts.jpeg, "base64");
+const app2 = jpeg.indexOf("ICC_PROFILE") - 4;
+const untaggedJpeg = Buffer.concat([
+  jpeg.subarray(0, app2),
+  jpeg.subarray(app2 + 2 + jpeg.readUInt16BE(app2 + 2)),
+]);
 const landscape = Buffer.from(colorCharts.png, "base64");
 const exif = orientationTag(6);
 const rotatedJpeg = Buffer.concat([
@@ -24,6 +29,31 @@ const rotatedPng = Buffer.concat([
   chunk("eXIf", exif),
   landscape.subarray(33),
 ]);
+
+function dcfJpeg(space: number, index?: string) {
+  // Big-endian TIFF: primary IFD -> EXIF IFD -> optional interoperability IFD.
+  const tiff = Buffer.concat([
+    Buffer.from(
+      "4d4d002a00000008 0001 87690004000000010000001a 00000000".replaceAll(" ", ""),
+      "hex",
+    ),
+    Buffer.of(0, index ? 2 : 1),
+    Buffer.from("a001000300000001", "hex"),
+    Buffer.of(space >> 8, space, 0, 0),
+    index ? Buffer.from("a00500040000000100000038", "hex") : Buffer.alloc(0),
+    Buffer.alloc(4),
+    ...(index
+      ? [Buffer.from("00010001000200000004", "hex"), Buffer.from(index), Buffer.alloc(5)]
+      : []),
+  ]);
+  return Buffer.concat([
+    untaggedJpeg.subarray(0, 2),
+    Buffer.of(0xff, 0xe1, 0, tiff.length + 8),
+    Buffer.from("Exif\0\0"),
+    tiff,
+    untaggedJpeg.subarray(2),
+  ]);
+}
 
 test("a picker-provided JPEG opens offline; failed phone originals offer local recovery", async ({
   context,
@@ -176,6 +206,85 @@ test.describe("phone stills and Display P3", () => {
     );
     expect(outcome.current).toBe(true);
     expect(outcome.error).toContain("high-quality JPEG copy in sRGB");
+  });
+
+  test("unverified NCLX, ICC and DCF signals preserve the edit and offer local recovery", async ({
+    page,
+  }) => {
+    const identity = Buffer.from(heic);
+    identity.writeUInt16BE(0, identity.indexOf("nclx") + 8);
+    const identitySrgb = Buffer.from(srgb);
+    identitySrgb.writeUInt16BE(0, identitySrgb.indexOf("nclx") + 8);
+    const limited = Buffer.from(heic);
+    limited[limited.indexOf("nclx") + 10] = 0;
+    const profile = jpeg.indexOf("ICC_PROFILE") + 14;
+    const future = Buffer.from(jpeg);
+    future[profile + 8] = 5;
+    const printer = Buffer.from(jpeg);
+    printer.write("prtr", profile + 12);
+    const invalid = {
+      identity,
+      identitySrgb,
+      limited,
+      future,
+      printer,
+      adobe: dcfJpeg(0xffff, "R03"),
+      explicit: dcfJpeg(2),
+    };
+    const outcomes = await page.evaluate(
+      async ({ base, bad }) => {
+        const session = new window.printTest.PhotoSession();
+        await session.select(new Blob([new Uint8Array(base)]));
+        session.edit("Child");
+        const edited = session.snapshot().photo;
+        if (!edited) throw new Error("Missing starting photo");
+        let attempts = 0;
+        window.createImageBitmap = new Proxy(window.createImageBitmap, {
+          apply(target, receiver, args) {
+            attempts++;
+            return Reflect.apply(target, receiver, args);
+          },
+        });
+        const results = [];
+        for (const bytes of bad) {
+          await session.select(new Blob([new Uint8Array(bytes)]));
+          results.push({
+            attempts,
+            current: session.isCurrent(edited),
+            error: session.snapshot().error,
+          });
+        }
+        return results;
+      },
+      { base: [...untaggedJpeg], bad: Object.values(invalid).map((file) => [...file]) },
+    );
+    for (const [i, key] of Object.keys(invalid).entries()) {
+      expect(outcomes[i], key).toEqual({
+        attempts: 0,
+        current: true,
+        error: expect.stringContaining("On your device, export a high-quality JPEG copy in sRGB"),
+      });
+    }
+  });
+
+  test("untagged, sRGB and uncalibrated JPEGs without an Adobe RGB designation still open", async ({
+    page,
+  }) => {
+    const files = [untaggedJpeg, dcfJpeg(1, "R98"), dcfJpeg(0xffff)];
+    const states = await page.evaluate(
+      async (inputs) => {
+        const session = new window.printTest.PhotoSession();
+        const results = [];
+        for (const bytes of inputs) {
+          await session.select(new Blob([new Uint8Array(bytes)]));
+          const { photo, error } = session.snapshot();
+          results.push([photo?.width, photo?.height, error]);
+        }
+        return results;
+      },
+      files.map((file) => [...file]),
+    );
+    expect(states).toEqual(files.map(() => [192, 128, undefined]));
   });
 
   test("reject malformed boxes, wrong brands, oversize grids and unknown color before decode", async ({

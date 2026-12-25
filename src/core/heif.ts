@@ -81,6 +81,9 @@ function colorChart(color: DataView): ColorChart | undefined {
   if (kind === "nclx" && color.byteLength === 11) {
     const primaries = color.getUint16(4);
     const transfer = color.getUint16(6);
+    // The reference uses full-range YCbCr matrix 6. An incompatible matrix
+    // can decode to an opaque black frame without any native error.
+    if (color.getUint16(8) !== 6 || color.getUint8(10) !== 0x80) throw new UnsupportedColor();
     if (primaries === 12 && transfer === 13) return "nclx";
     if ((primaries === 1 && transfer === 13) || (primaries === 2 && transfer === 2))
       return undefined;

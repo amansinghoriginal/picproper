@@ -1,7 +1,7 @@
 import { checkProfile, decodeOptions, pngProfile, UnsupportedColor, verifyColor } from "./color";
 import type { ColorChart } from "./colorCharts";
 import { checkHeif } from "./heif";
-import { orientBitmap, readOrientation } from "./orientation";
+import { orientBitmap, readOrientation, supportsExifColor } from "./orientation";
 import { checkChunkCrc, checkPngRows } from "./png";
 
 export const photoAccept = "image/jpeg,image/png,image/heic,image/heif,.heic,.heif";
@@ -102,6 +102,7 @@ function checkJpeg(data: DataView) {
   let frame: { width: number; height: number } | undefined;
   let scanned = false;
   let colorTagged = false;
+  let exifSupported = true;
   let chart: ColorChart | undefined;
   let offset = 2;
   while (offset < data.byteLength && data.getUint8(offset) === 0xff) {
@@ -109,11 +110,26 @@ function checkJpeg(data: DataView) {
     const marker = data.getUint8(offset++);
     if (marker === 0xd8) break;
     if (marker === 0xd9) {
+      // A valid embedded ICC profile takes precedence even if it follows EXIF.
+      if (!colorTagged && !exifSupported) throw new UnsupportedColor();
       if (frame && scanned) return { ...frame, jpegEnd: offset, chart };
       break;
     }
     const length = data.getUint16(offset);
     if (length < 2 || offset + length > data.byteLength) break;
+    if (
+      marker === 0xe1 &&
+      length >= 8 &&
+      data.getUint32(offset + 2) === 0x45786966 &&
+      data.getUint16(offset + 6) === 0
+    ) {
+      // Orientation and color can arrive in different APP1 segments.
+      try {
+        exifSupported &&= supportsExifColor(new DataView(data.buffer, offset + 8, length - 8));
+      } catch {
+        exifSupported = false;
+      }
+    }
     if (
       marker === 0xe2 &&
       length >= 14 &&
