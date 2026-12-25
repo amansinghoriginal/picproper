@@ -89,6 +89,13 @@ export function Footer({
     dialog.current.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
   }, [open]);
+  useLayoutEffect(() => {
+    // A late status can wrap onto several lines above an already focused control.
+    if (open !== "Privacy" || checked === undefined) return;
+    const focused = document.activeElement;
+    if (focused && focused !== heading.current && dialog.current?.contains(focused))
+      focused.scrollIntoView({ block: "nearest" });
+  }, [open, checked]);
   useEffect(() => {
     if (open !== "Privacy" || offlineAtStartup === undefined) return;
     let current = true;

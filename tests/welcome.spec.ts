@@ -111,3 +111,34 @@ test("Privacy starts at the heading on every open, even after scrolling to Close
     }
   }
 });
+
+test("a late offline status keeps the focused Privacy control in view", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(root);
+  await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+  const release = await page.evaluateHandle(() => {
+    document.documentElement.style.fontSize = "125%";
+    const workers = navigator.serviceWorker;
+    const get = workers.getRegistration.bind(workers);
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    workers.getRegistration = async (...args) => {
+      await gate;
+      return get(...args);
+    };
+    return resume;
+  });
+  await page.getByRole("button", { name: /Privacy: No uploads/ }).tap();
+  const dialog = page.getByRole("dialog", { name: "Privacy" });
+  const status = dialog.locator("[aria-live]");
+  const close = dialog.getByRole("button", { name: "Close" });
+  await expect(status).toHaveText("Checking offline access…");
+  await close.focus();
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await release.evaluate((resume) => resume());
+  await expect(status).toContainText("Ready to reopen offline");
+  await expect(close).toBeFocused();
+  await expect(close).toBeInViewport({ ratio: 1 });
+});
