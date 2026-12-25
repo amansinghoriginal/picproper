@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
-export function release(dir: string) {
+export function release(
+  dir: string,
+  model: string | null = null,
+  extra: Record<string, string> = {},
+) {
   const built = readdirSync(`${dir}/assets`);
   function asset(pattern: RegExp) {
     const matches = built.filter((file) => pattern.test(file));
@@ -21,6 +25,7 @@ export function release(dir: string) {
     ["manifest.webmanifest", "application/manifest+json"],
     ["picproper-192.png", "image/png"],
     ["picproper-512.png", "image/png"],
+    ...Object.entries(extra),
   ]);
 
   const expectedCache = [...staticFiles].map(([path, type]) => ({
@@ -35,7 +40,7 @@ export function release(dir: string) {
     .update(
       JSON.stringify({
         profile: { id: "us/passport/print", revision: 1 },
-        model: null,
+        model,
         assets: expectedCache,
       }),
     )
