@@ -39,7 +39,8 @@ export function Welcome() {
   const gallery = items.length > 0 && !photo;
   const batch = items.length > 1;
   const welcome = !demo && !items.length;
-  const [ready, setReady] = useState(false);
+  const [offlineAtStartup, setOfflineAtStartup] = useState<boolean>();
+  const ready = offlineAtStartup !== undefined;
   const [view, setView] = useState<"align" | "review" | "sheet">("align");
   const review = view === "align" ? undefined : photo?.review;
   const approval = view === "sheet" ? review?.approval : undefined;
@@ -98,8 +99,7 @@ export function Welcome() {
   useEffect(() => {
     async function finishStartup() {
       await logo.current?.decode().catch(() => {});
-      if (import.meta.env.PROD) await enterPrivateMode();
-      setReady(true);
+      setOfflineAtStartup(import.meta.env.PROD ? await enterPrivateMode() : false);
     }
     if (document.readyState === "complete") void finishStartup();
     else window.addEventListener("load", finishStartup);
@@ -322,7 +322,7 @@ export function Welcome() {
           </div>
         )}
       </main>
-      <Footer welcome={welcome} ready={ready} />
+      <Footer welcome={welcome} offlineAtStartup={offlineAtStartup} />
     </>
   );
 }

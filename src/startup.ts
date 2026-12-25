@@ -16,7 +16,7 @@ if (import.meta.env.PROD) {
 }
 
 export async function enterPrivateMode() {
-  await offlineReady("prepare");
+  const canReopen = await offlineReady("prepare");
   // A Blob worker inherits the policies in force at creation, not later changes.
   // Block even same-origin script imports before its first instruction.
   restrict(
@@ -24,4 +24,5 @@ export async function enterPrivateMode() {
   );
   await prepareCompressor();
   restrict("worker-src 'none'");
+  return canReopen;
 }

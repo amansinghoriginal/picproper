@@ -79,6 +79,77 @@ test("rejects a lookalike startup file before it can load", async ({ context }) 
   await expect(openPrivate(context, root)).rejects.toThrow("unexpected request");
 });
 
+test("a controlling worker can still report installing before it activates", async ({
+  context,
+}) => {
+  await context.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    const workers = navigator.serviceWorker;
+    workers.addEventListener("controllerchange", () => {
+      const worker = workers.controller;
+      if (!worker) return;
+      let queued = false;
+      Object.defineProperty(worker, "state", {
+        configurable: true,
+        get() {
+          if (!queued) {
+            queued = true;
+            queueMicrotask(() => {
+              Reflect.deleteProperty(worker, "state");
+              worker.dispatchEvent(new Event("statechange"));
+            });
+          }
+          return "installing";
+        },
+      });
+    });
+  });
+  const { page, check } = await openPrivate(context, subpath, true);
+  await select(page);
+  await check();
+});
+
+test("cold registration does not spend the cache preparation budget", async ({ context }) => {
+  await context.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    const workers = navigator.serviceWorker;
+    const register = workers.register.bind(workers);
+    workers.register = async (...args) => {
+      // Registration can settle after three seconds with a healthy controller.
+      const [registration] = await Promise.all([
+        register(...args),
+        new Promise((resolve) => window.setTimeout(resolve, 3100)),
+      ]);
+      return registration;
+    };
+  });
+  const { page, check } = await openPrivate(context, subpath, true);
+  await select(page);
+  await check();
+});
+
+test("a verified cache alone cannot stand in for a successful startup acknowledgement", async ({
+  context,
+}) => {
+  const host = await serveBuild("/picproper/");
+  try {
+    host.control.worker = `
+      self.addEventListener("message", ({ data, ports }) => {
+        if (data.action !== "prepare") return;
+        const send = ports[0].postMessage.bind(ports[0]);
+        ports[0].postMessage = () => send(false);
+      });
+      ${host.control.worker}`;
+    await expect(openPrivate(context, host.url, true)).rejects.toThrow(
+      /^Privacy check failed: offline preparation$/,
+    );
+    const [page] = context.pages();
+    expect(await page?.evaluate(() => navigator.onLine)).toBe(true);
+  } finally {
+    await host.stop();
+  }
+});
+
 test("rejects a request even when the browser blocks it", async ({ context }) => {
   const { page, check } = await openPrivate(context, root);
   await select(page);

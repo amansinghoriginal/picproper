@@ -80,22 +80,29 @@ export function PhotoTips() {
   );
 }
 
-export function Footer({ welcome, ready }: { welcome: boolean; ready: boolean }) {
+export function Footer({
+  welcome,
+  offlineAtStartup,
+}: {
+  welcome: boolean;
+  offlineAtStartup?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [offline, setOffline] = useState<boolean>();
+  const [checked, setChecked] = useState<boolean>();
+  const offline = open ? checked : offlineAtStartup;
   useEffect(() => {
-    if (!open || !ready) return;
+    if (!open || offlineAtStartup === undefined) return;
     let current = true;
     void offlineReady("check").then((result) => {
-      if (current) setOffline(result);
+      if (current) setChecked(result);
     });
     return () => {
       current = false;
     };
-  }, [open, ready]);
+  }, [open, offlineAtStartup]);
   useEffect(() => {
     const close = () => dialog.current?.close();
     window.addEventListener("pagehide", close);
@@ -111,7 +118,7 @@ export function Footer({ welcome, ready }: { welcome: boolean; ready: boolean })
           aria-label={welcome ? "Privacy: No uploads or accounts needed." : "Privacy"}
           onClick={() => {
             if (!dialog.current) return;
-            setOffline(undefined);
+            setChecked(undefined);
             setOpen(true);
             dialog.current.showModal();
             dialog.current.scrollTop = 0;

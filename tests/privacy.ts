@@ -198,10 +198,21 @@ export async function openPrivate(
     if (!workerUrl || !audit?.revoked || (!workerSetup && (!audit.ready || audit.stopped))) {
       failures.add("worker startup");
     }
+    // Selection also works after a failed optional setup. Require a positive
+    // startup result AND independently verify the exact cache before disconnecting.
+    if (
+      !(await page.evaluate(() =>
+        document
+          .querySelector("dialog [aria-live]")
+          ?.textContent?.startsWith("Ready to reopen offline"),
+      ))
+    )
+      failures.add("offline preparation");
+    await check();
     if (offline) await context.setOffline(true);
     expect(await page.evaluate(() => navigator.onLine)).toBe(!offline);
     await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
-    await check();
+    if (offline) await check();
   }
 
   await start();
