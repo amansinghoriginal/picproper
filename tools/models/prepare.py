@@ -17,6 +17,8 @@ ROOT = Path(".models")
 SOURCES = ROOT / "sources"
 ASSETS = json.loads(Path(__file__).with_name("assets.json").read_text())
 ORT_REVISION = "41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496"
+ORT_PACKAGE = "onnxruntime-web@1.31.1"
+ORT_SHA256 = "bdccdb9fbb9ab537247c0c734e9b1d2b1b338b4f2a09faa58f0dc1cfa27c312c"
 ORT = f"https://raw.githubusercontent.com/microsoft/onnxruntime/{ORT_REVISION}/"
 EMSCRIPTEN = "https://raw.githubusercontent.com/emscripten-core/emscripten/7a5d93b50f6a3a35e85a0d2fc9e667b8498e6aed/"
 COMPILERS = {
@@ -125,8 +127,8 @@ def main():
     eigen_sources()
     models()
     package(
-        "onnxruntime-web@1.31.1",
-        "bdccdb9fbb9ab537247c0c734e9b1d2b1b338b4f2a09faa58f0dc1cfa27c312c",
+        ORT_PACKAGE,
+        ORT_SHA256,
         "candidate",
         {
             "ort.wasm.bundle.min.mjs": "dist/ort.wasm.bundle.min.mjs",

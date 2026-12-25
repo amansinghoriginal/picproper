@@ -1,0 +1,25 @@
+name: Runtime provenance
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/runtime.yml
+      - tools/models/rebuild.py
+      - tools/models/runtime.sha256
+      - tools/models/prepare.py
+      - tools/models/assets.json
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the plain WASM release and its loader
+        run: /usr/bin/python3 -B tools/models/rebuild.py
