@@ -1,0 +1,60 @@
+name: Deploy verified alpha to Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      decision:
+        description: Only after separate owner approval for picproper.amantalks.com
+        required: true
+        type: choice
+        default: Do not deploy
+        options:
+          - Do not deploy
+          - Deploy v0.1.0-alpha.1
+
+permissions: {}
+
+concurrency:
+  group: picproper-pages
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'amansinghoriginal/picproper' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.run_attempt == '1' &&
+      inputs.decision == 'Deploy v0.1.0-alpha.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the public release, static files and Pages settings
+        run: python3 -B tools/pages.py --public
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: pages-site
+
+  deploy:
+    needs: prepare
+    # Even a retry of just this job needs a fresh dispatch and validation.
+    if: github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: https://picproper.amantalks.com/
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
