@@ -13,7 +13,7 @@ export function connectionAttempts(context: BrowserContext) {
   return attempts;
 }
 
-// A real, stoppable host. Serve only the build files, with HTTP caching disabled.
+// A real, stoppable host. Serve only the build files, uncached unless testing HTTP caching.
 export async function serveBuild(base: string, observeIn?: BrowserContext) {
   let release = current;
   // Firefox and WebKit do not expose every service worker request. Watch
@@ -33,6 +33,8 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
     };
   });
   const control = {
+    cacheControl: "no-store",
+    contentTypes: new Map<string, string>(),
     corrupt: "",
     corruptions: 0,
     unavailable: "",
@@ -47,18 +49,20 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
   };
   function publish(build: typeof current) {
     release = build;
-    control.worker = `${observe}\n${readFileSync(`${build.dir}/sw.js`, "utf8")}\n${observe}`;
+    const worker = readFileSync(`${build.dir}/sw.js`, "utf8");
+    control.worker = observe ? `${observe}\n${worker}\n${observe}` : worker;
   }
   publish(current);
   const server = createServer((request, response) => {
     control.requests++;
     const url = request.url ?? "";
     const path = url === base ? "index.html" : url.slice(base.length);
-    const type = path === "sw.js" ? "text/javascript" : release.staticFiles.get(path);
-    if (request.method !== "GET" || !url.startsWith(base) || !type) {
-      response.writeHead(404).end();
+    const expected = path === "sw.js" ? "text/javascript" : release.staticFiles.get(path);
+    if (request.method !== "GET" || !url.startsWith(base) || !expected) {
+      response.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");
       return;
     }
+    const type = control.contentTypes.get(path) ?? expected;
     if (path === "sw.js" && request.headers["service-worker"] === "script") control.scriptChecks++;
     if (control.unavailable === path) {
       control.failures++;
@@ -77,7 +81,7 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
       return;
     }
     const file = path === "sw.js" ? control.worker : readFileSync(`${release.dir}/${path}`);
-    response.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
+    response.writeHead(200, { "Content-Type": type, "Cache-Control": control.cacheControl });
     if (control.corrupt === path) control.corruptions++;
     response.end(control.corrupt === path ? "not a build asset" : file);
   });

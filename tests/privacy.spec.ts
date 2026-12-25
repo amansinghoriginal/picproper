@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { marker, png } from "./charts";
 import { observePrivacy } from "./observePrivacy";
 import { serveBuild } from "./offlineServer";
-import { openPrivate, root, subpath, watchDownloadUrls } from "./privacy";
+import { openPrivate, probeCompressor, root, subpath, watchDownloadUrls } from "./privacy";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
@@ -189,26 +189,7 @@ test("detects a denied connection before the worker can report startup failure",
 test("the active worker cannot fetch or import even from this origin", async ({ context }) => {
   const { page, check } = await openPrivate(context, root);
   await select(page);
-  const [worker] = page.workers();
-  if (!worker) throw new Error("No compression worker");
-  const directives = await worker.evaluate(
-    (url) =>
-      new Promise<string[]>((resolve) => {
-        const denied = new Set<string>();
-        self.addEventListener("securitypolicyviolation", (event) => {
-          denied.add(event.effectiveDirective);
-          if (denied.size === 2) resolve([...denied]);
-        });
-        void fetch(url).catch(() => {});
-        try {
-          Reflect.get(self, "importScripts")(url);
-        } catch {
-          // The policy events, not an exception or a failed request, are the evidence.
-        }
-      }),
-    `${root}privacy-control`,
-  );
-  expect(directives.sort()).toEqual(["connect-src", "script-src-elem"]);
+  await probeCompressor(page, `${root}privacy-control`);
   const report = await check().then(
     () => "",
     (error: Error) => error.message,
