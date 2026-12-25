@@ -2,6 +2,7 @@
 
 import hashlib
 import html
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ from prepare import ASSETS, ORT, ROOT, checked, download
 
 
 NOTICE = ROOT / "alpha-notices.txt"
-NOTICE_SHA256 = "81c4dabdad3543c019f9554084c56b014b11a4bf353e8cad8ff286cf1aaa3b8a"
+NOTICE_SHA256 = "8ed690916610d2f06dec43609ce9f58a6704baba66fb1a134e9ecbcb4989d019"
 WORKER = "landmarks.js"
 CREDITS = """PicProper v0.1.0-alpha.1 — local landmark suggestions
 
@@ -48,6 +49,15 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def sdk_credits(sdk):
+    return b"\n".join(
+        path.encode() + b": " + line.strip(b"/*# \t")
+        for path, data in sorted(sdk.items()) if path.startswith(("src/", "system/include/", "system/lib/"))
+        for line in data[:2048].splitlines()[:35]
+        if b"Copyright" in line and b"The Emscripten Authors" in line
+    )
+
+
 def credits():
     yield "PicProper changes and attribution", CREDITS.encode()
     for name, digest in ASSETS["notices"].items():
@@ -73,6 +83,7 @@ def credits():
     ):
         yield "ORT: " + path, re.search(pattern, download(ORT + path), re.S)[0]
     sdk = alpha_sources.sdk_sources()
+    yield "Emscripten MIT: loader and runtime file credits (years as recorded upstream)", sdk_credits(sdk)
     for path in ("AUTHORS", "system/lib/llvm-libc/LICENSE.TXT", "system/lib/libunwind/LICENSE.TXT"):
         yield "Emscripten: " + path, sdk[path]
     for path in ("libcxx/include/__format/escaped_output_table.h", "libcxx/src/include/ryu/common.h"):
@@ -98,18 +109,53 @@ def notice():
     return checked(NOTICE, NOTICE.read_bytes(), NOTICE_SHA256)
 
 
+class NoticePage(HTMLParser):
+    void = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+    def __init__(self, editor):
+        super().__init__()
+        self.details = ["html", "body", "template" if editor else "main", "details"]
+        self.tags = []
+        self.sections = []
+        self.template = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.void:
+            return
+        if tag == "template":
+            if self.template or attrs != [("id", "notices")]:
+                raise ValueError("Unexpected notice template")
+            self.template = True
+        self.tags.append(tag)
+        if self.tags == self.details:
+            self.sections.append([])
+        if self.tags == self.details[:len(self.tags)] or self.tags[:-1] == self.details:
+            attributes = dict(attrs)
+            if {"hidden", "inert", "style"} & attributes.keys() or attributes.get("aria-hidden") == "true":
+                raise ValueError("Hidden notice content")
+
+    def handle_endtag(self, tag):
+        if tag not in self.void and (not self.tags or self.tags.pop() != tag):
+            raise ValueError("Unexpected notice page structure")
+
+    def handle_data(self, data):
+        if self.tags[:-1] == self.details:
+            self.sections[-1].append((self.tags[-1], data))
+
+
 def verify_notices(dist, block):
     text = (dist / "THIRD-PARTY-NOTICES.md").read_bytes()
     if not text.endswith(block) or text.count(block) != 1:
         raise ValueError("Missing or changed model notices")
-    embedded = "<summary>Third-party notices</summary><pre>" + html.escape(text.decode()) + "</pre>"
+    expected = [("summary", "Third-party notices"), ("pre", text.decode())]
+    embedded = "<details><summary>Third-party notices</summary><pre>" + html.escape(text.decode()) + "</pre>"
     for page in ("index.html", "about.html"):
         content = (dist / page).read_text()
-        if page == "index.html":
-            content, end, _ = content.partition('<template id="notices">')[2].partition("</template>")
-            if not end:
-                raise ValueError("Missing editor notice template")
-        if content.count(embedded) != 1:
+        parser = NoticePage(page == "index.html")
+        parser.feed(content)
+        parser.close()
+        if (parser.tags or content.count(embedded) != 1
+                or sum(section[:2] == expected for section in parser.sections) != 1):
             raise ValueError(f"Missing or changed embedded notices: {page}")
 
 

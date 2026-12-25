@@ -20,10 +20,15 @@ from rebuild import LOADER_SHA256, fetch
 
 
 STAGED = ROOT / "alpha-model-source.zip"
-MANIFEST_SHA256 = "c054e509f634c0dfccc01a3b363692cd4a11b329091af3b78011213fb1341035"
+MANIFEST_SHA256 = "a388f3f5aeb8536c6226c46b13870f0b70a20e6fa6bf382b3296652d081f5ecd"
 DEPS = "b/wasm_inferencing/Release/_deps/"
 SDK = "s/cmake/external/emsdk/upstream/"
 EM = SDK + "emscripten/"
+# The Release wrappers #include these implementations, not separate archive members.
+MUSL_INCLUDES = {
+    "system/lib/libc/musl/src/string/memmove.c": "1304f9ddfc18594f5d9a84691892b9fdaf3be8ecc6d7f365c691abb138eaf74e",
+    "system/lib/libc/musl/src/string/memset.c": "2a74d9e7f988945e0d691d480b78d77a228da0d2be401c1000637cc879b2c0be",
+}
 INSTALLER = "https://raw.githubusercontent.com/emscripten-core/emsdk/c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56/"
 LLVM = "https://raw.githubusercontent.com/llvm/llvm-project/5243501cca02d7e54294d4bb5de0a85b06c40b7d/"
 TREES = {"eigen": "eigen3", "microsoft_gsl": "gsl", "json": "nlohmann_json"}
@@ -110,9 +115,17 @@ def sdk_sources():
                                or p in ("AUTHORS", "LICENSE", "system/lib/dlmalloc.c", "package.json",
                                         "package-lock.json", "emscripten-version.txt")
                                or re.fullmatch(r"(src/.*\.m?js|(?:tools/[^/]+|[^/]+)\.py)", p)))
-    for name, digest in (records.LOADER_INPUTS | records.SDK_HEADERS).items():
+    for name, digest in (records.LOADER_INPUTS | records.SDK_HEADERS | MUSL_INCLUDES).items():
         checked(name, files[name], digest)
     return files
+
+
+def retained_sdk(sdk, selected):
+    for path, data in sdk.items():
+        if (path.endswith((".c", ".cpp", ".s", ".S", ".cc", ".md", ".sh"))
+                and EM + path not in selected and path not in MUSL_INCLUDES):
+            continue
+        yield "native/" + EM + path, data
 
 
 def ort_sources(inputs):
@@ -166,10 +179,7 @@ def sources(lists, block):
     index["_deps/onnx-build/libonnx.a(onnx-ml.pb.cc.o)"] = [DEPS + "onnx-src/onnx/onnx-ml.proto"]
     yield "inventory/member-sources.json", json.dumps(index, indent=2, sort_keys=True).encode()
     selected = {p for matches in index.values() for p in matches}
-    for path, data in sdk.items():
-        if path.endswith((".c", ".cpp", ".s", ".S", ".cc", ".md", ".sh")) and EM + path not in selected:
-            continue
-        yield "native/" + EM + path, data
+    yield from retained_sdk(sdk, selected)
     clang = SDK + "lib/clang/22/include/"
     extra = {p: LLVM + "clang/lib/Headers/" + p.removeprefix(clang)
              for p in sorted(inputs) if p.startswith(clang)}

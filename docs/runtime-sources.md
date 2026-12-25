@@ -25,7 +25,9 @@ python3 -B tools/models/alpha.py package dist-alpha .models/alpha-release/model-
 python3 -B tools/models/alpha.py verify dist-alpha .models/alpha-release/model-source.zip
 ```
 
-Both return JSON `assets` (path → hex SHA-256), `notices` (model block SHA-256) and `source` (source ZIP SHA-256). They check the two graphs and WASM against independent pins, reproduce just `landmarks.js` using `bundleWorker()` from `tools/landmarks.ts` for byte comparison and check both embedded copies against the full notice file. The release wrapper must verify the **whole** file set, application licenses, revision, version, cache inventory and unchanged archive separately. Never regenerate the editor for verification.
+Both return JSON `assets` (path → hex SHA-256), `notices` (model block SHA-256) and `source` (source ZIP SHA-256). They check the two graphs and WASM against independent pins, reproduce just `landmarks.js` using `bundleWorker()` from `tools/landmarks.ts` for byte comparison and check both embedded copies against the full notice file. The generated summary and preformatted credits must be real elements in the editor's `template#notices` and About's main content, not comments. This checks the markup, not CSS or browser behavior. The release wrapper must verify the **whole** file set, application licenses, revision, version, cache inventory and unchanged archive separately. Never regenerate the editor for verification.
+
+The [ordinary PR job](../.github/workflows/checks.yml) runs `python3 -B -m unittest discover -s tools/models -p test_alpha.py` without downloading models, invoking the native compiler or publishing anything.
 
 ### What was checked
 
@@ -35,15 +37,16 @@ The [selector](../tools/models/alpha_sources.py) starts from the [independent na
 - `native/s/` includes ORT `41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496`, the 38 Common/Web source-map inputs, build recipe and locks, WASM scripts, CMake inputs and patches. The [JS rebuild](models.md#independent-javascript-check) bridges the standalone loader to the transformed loader (SHA-256 `d69b120bf038842d077c1782bc3597b2a8cf9ecd87085040f566bc6bae391797`) in the pinned WASM-only module. PicProper rebundles that module; the standalone loader and map aren't shipped.
 - `native/b/…/_deps/` contains the selected **pre-patch** [dependency sources](../tools/models/runtime.sha256), including Eigen and patch targets. Preserve both Eigen patches, ORT's `Barrier.h` and `EigenNonBlockingThreadPool.h`, the license texts and the modification record. Reapply patches via the upstream build, regenerate protobuf C++ from the schemas and generate `onnxruntime_config.h` from CMake.
 - The `native/s/cmake/external/emsdk/` subset includes the installer, Emscripten `7a5d93b50f6a3a35e85a0d2fc9e667b8498e6aed` startup, glue, ABI specifications, table, generator, header trees and library source candidates, plus 25 Clang headers at the [SDK's LLVM revision](https://chromium.googlesource.com/emscripten-releases/+/aaa43392544d695232b70eda706d751f18980c2a/DEPS). Generate the sysroot through the SDK; `system/include/emscripten/version.h` is a sentinel, not the effective generated header. `native/esbuild/` preserves the emitted helper source. The subset is not a standalone checkout or offline compiler bootstrap. Use the recorded full upstream inputs and build scripts to reproduce the outputs.
-- `notices.txt` preserves the generated model notice block, including the broad upstream Microsoft record, MLAS and Eigen/SuperLU notices, Lucent terms, SDK and musl file notices, LLVM exceptions, Unicode data notice, Ryu and emitted-helper credits. The [component table](#reconcile-the-pinned-inputs) explains why retaining a notice is not proof the code ships.
+- The pinned Release wrappers [memmove](https://github.com/emscripten-core/emscripten/blob/7a5d93b50f6a3a35e85a0d2fc9e667b8498e6aed/system/lib/libc/emscripten_memmove.c#L25) and [memset](https://github.com/emscripten-core/emscripten/blob/7a5d93b50f6a3a35e85a0d2fc9e667b8498e6aed/system/lib/libc/emscripten_memset.c#L21) include the musl implementations directly. Keep and verify both `musl/src/string/*.c` inputs independently of the standalone member names.
+- `notices.txt` preserves the generated model notice block, including the broad upstream Microsoft record, MLAS and Eigen/SuperLU notices, Lucent terms, SDK and musl file notices, LLVM exceptions, Unicode data notice, Ryu and emitted-helper credits. It includes 198 Emscripten copyright lines with their source paths and upstream years, including `libpthread.js`, `emscripten_tls_init.c` and `callback.c`. The [component table](#reconcile-the-pinned-inputs) explains why retaining a notice is not proof the code ships.
 
 Local rehearsal with the pinned inputs on macOS and Python 3.15.2:
 
 | Record | SHA-256 |
 | --- | --- |
-| Model notice block, 627,459 bytes | `81c4dabdad3543c019f9554084c56b014b11a4bf353e8cad8ff286cf1aaa3b8a` |
-| 6,871-entry `SHA256.json`, parsed and reserialized with Python `json.dumps(manifest, sort_keys=True)` | `c054e509f634c0dfccc01a3b363692cd4a11b329091af3b78011213fb1341035` |
-| Model source ZIP, 20,406,071 bytes in this run | `35878c6ac88dd2374122de29fbfeeb20f02ea3d9629898ab90a8a0e00a7a7607` |
+| Model notice block, 643,058 bytes | `8ed690916610d2f06dec43609ce9f58a6704baba66fb1a134e9ecbcb4989d019` |
+| 6,873-entry `SHA256.json`, parsed and reserialized with Python `json.dumps(manifest, sort_keys=True)` | `a388f3f5aeb8536c6226c46b13870f0b70a20e6fa6bf382b3296652d081f5ecd` |
+| Model source ZIP, 20,410,161 bytes in this run | `e83ae958503bf8c8500f63f75a59d38132612b8cd36dee6d3ffbddfdd07768f6` |
 
 The independent inventory pin rejects self-consistent but incomplete or expanded manifests. The verifier rechecks every entry and canonical ZIP encoding; use the same Python and compression environment for packaging and verification. Record the actual ZIP digest with release evidence. A staged worker and React-rendered notices exercise the contract, not an integrated release.
 
