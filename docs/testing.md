@@ -101,14 +101,50 @@ Record model, OS and browser versions, build commit, offline steps, accessibilit
 
 Use [Semantic Versioning](https://semver.org/) for the application. Use `v0.x.y` during development and tags such as `v1.0.0-beta.1` for prereleases. From `v1.0.0`, bump the major version for incompatible workflow or output changes, minor for compatible features and patch for fixes. Version releases, not individual commits.
 
-Show the app version in About. Record the exact rule revisions, model hashes and dependency versions for each build. Ship them together so a cached editor never mixes versions.
+Show the app version in About. Record the exact rule revisions, model hashes and dependency versions for each build. Ship them together so a cached editor never mixes versions. For the alpha, the intended version `v0.1.0-alpha.1` and exact source commit identify even an untagged candidate. The label is not a tag, approval or claim of release.
 
 ## Release process
 
-Automate the work, not the decision to release. Release when a meaningful change is ready, not on every merge. Follow the [dependency maintenance and release evidence requirements](maintenance.md).
+Automate the work, not the decision to release. A PR or merge never publishes. Use GitHub Releases as the changelog. The same [redistribution, dependency and owner checks](maintenance.md) apply to hosted, downloadable and offline builds, including public tests.
 
-1. **Prepare.** Tag a reviewed commit on `main` with a `v`-prefixed version. Build the release once. Run the automated checks against that build, complete relevant manual checks and archive the tested files with their checksums.
-2. **Draft.** Generate GitHub release notes from merged pull requests. Include fixes, known limitations, privacy or dependency changes, verification results, checksums and [corresponding source](architecture.md#publishing). Use GitHub Releases as the changelog.
-3. **Approve.** A maintainer reviews the notes and results and explicitly approves publication. Mark beta builds as prereleases; do not promote them to production.
-4. **Deploy.** Publish the approved stable release and deploy the exact archived files without rebuilding. Compare deployed checksums with the archive and repeat the [privacy checks](#privacy-checks) using synthetic inputs. Publish reproducible results.
-5. **Recover.** For a serious regression, restore the last known good build and verify it again. Deliver the fix under a new tag. Preserve previous releases; never move a published tag or replace its files.
+1. **Prepare.** Choose a clean reviewed commit on `main`. Build once, archive and test those bytes. Complete the [stable checks](#major-releases-and-relevant-changes), including [broader evaluation](https://github.com/amansinghoriginal/picproper/issues/22) and physical-device evidence, before stable promotion. The owner may separately approve an unannounced public alpha for Mac and phone testing **before** those results. Limit that exception to editable eye and chin suggestions, manual crown, confirmation and fallback. No automatic photo-quality or extra-face checks. Never waive privacy, export integrity or licensing.
+2. **Draft.** Prepare GitHub release notes from merged changes. Include limitations, privacy and dependency changes, actual verification and omissions, checksums and [corresponding source](architecture.md#publishing). Recheck official guidance. Present the exact version, commit, evidence digest, notes, source access and proposed host to the owner. Do not tag without explicit approval.
+3. **Approve.** Verify the real tag against the reviewed commit and archived evidence. Require explicit owner approval to publish. Mark alphas and betas as prereleases, not latest or stable. Supply complete source and notices at the same time. Never move a published tag or replace its files.
+4. **Deploy.** Obtain separate deployment and any required host or DNS approval. Use the [dedicated host and live checks](hosting.md#owner-only-live-gates) for an approved hosted alpha or stable release. Deploy only the tested static archive, without rebuilding. Compare live bytes and repeat [privacy checks](#privacy-checks) with synthetic inputs. Record actual outcomes separately from local results.
+5. **Recover.** Stop on a mismatch or serious regression. Withdraw a first deployment or restore the previous verified archive unchanged. Recheck live bytes, worker updates and previously cached clients. [Notify affected users](maintenance.md#notifying-users); offline copies cannot be recalled. Fix under a new version.
+
+### Alpha rehearsal
+
+Use Python 3.11+ and [local setup](../README.md#run-locally), including Playwright’s Chromium shell. PRs run `python3 -B -m unittest discover -s tools -p test_alpha.py` after `npm run build` and browser installation. This uses the manual bundle and synthetic editor, model and source fixtures; it does not establish that a real alpha is ready.
+
+For [integrated verification](https://github.com/amansinghoriginal/picproper/issues/65) after the alpha editor and model packaging land, use a clean checkout and set `REV` to the independently reviewed full commit SHA, not a branch name. Run PR checks first. Follow the [model instructions](models.md) for the pinned runtime, notices and corresponding-source inputs, including the verified inventory fallback if the public run expires. Never use the private review kit. Then run the single alpha build and seal it before testing:
+
+```sh
+npm run models:prepare
+# If not already included by models:prepare:
+python3 -B tools/models/alpha.py prepare
+gh run view 51770881517 --log -R amansinghoriginal/picproper | python3 -B tools/models/alpha.py sources
+npm run build:alpha
+python3 -B tools/alpha.py prepare "$REV"
+```
+
+The [local tool](../tools/alpha.py) checks `dist-alpha/`, calls the model packager and creates `.models/alpha-release/` once. Keep the whole directory privately for verification. Record the printed `evidence.json` SHA-256 independently as `DIGEST`; never take a replacement digest from the files under test. A failed or interrupted preparation is not a candidate. Preserve existing evidence and use a fresh checkout to start over.
+
+- Only `picproper-v0.1.0-alpha.1.zip` contains the static site. Require four `noindex` HTML pages, the editor JS, CSS, SVG, manifest, two icons, both notice files, `sw.js`, `ort-wasm-simd-threaded.wasm`, `blazeface.onnx`, `mesh.onnx` and `landmarks.js`. Check pins, profile, model identity and versioned cache against the bytes. No links, extras, manual build, raw runtime module or checkout.
+- Keep `evidence.json`, `npm.cdx.json`, `draft.md`, the separate PicProper source ZIP and `model-source.zip` **outside** the static root. Check both About views, the exact source link, full licenses, attribution, modifications and practical access to both source archives. Follow [release evidence requirements](maintenance.md#evidence-for-each-release); the npm inventory alone is not the final SBOM. Complete notes and record results separately without editing sealed files.
+
+During preparation and verification an [offline Chromium probe](../tools/alpha-browser.mjs) parses each HTML head and checks the visible version and source link in both About views. It intercepts local assets without a server and substitutes a controller that records the editor’s startup script, profile and model, then declines cache preparation. This checks active identity, not successful caching or inference.
+
+Run the editor and [host rehearsals](hosting.md) on that existing directory. Use synthetic inputs only. Verify suggestions, corrections, fallback, actual PNG and JPEG downloads, disconnected reopening, zero app requests during editing and no saved photo data. Then compare the tested directory, independent evidence pin and archive, and rehearse offline recovery:
+
+```sh
+npm run test:alpha
+python3 -B tools/alpha.py verify "$REV" "$DIGEST"
+python3 -B tools/alpha.py restore "$REV" "$DIGEST"
+python3 -B tools/alpha.py withdraw
+python3 -B tools/alpha.py restore "$REV" "$DIGEST"
+```
+
+`restore` stages and rechecks the pinned ZIP before renaming it to `.models/alpha-rehearsal/site/`. It needs neither the build directory nor a rebuild. If interrupted before the rename, retry with the same digest. Each attempt uses a fresh staging directory and never promotes an abandoned copy. `withdraw` renames only that local site to a separate `withdrawn-*` directory. No host or DNS operation is involved.
+
+An untagged rehearsal stops here. Only after the owner approves the tag for this evidence and the real tag exists, confirm fresh `origin/main` and tag references against the public repository. Run `python3 -B tools/alpha.py check-tag "$REV" "$DIGEST" --owner-approved` in the same clean checkout. This read-only check requires the tag to resolve to that commit on `origin/main`, rechecks the model source, evidence and unchanged build, and never creates a tag. The flag acknowledges a decision; it cannot grant or authenticate approval. Stop on refusal or mismatch. Publication, infrastructure changes, deployment and live verification remain separate.
