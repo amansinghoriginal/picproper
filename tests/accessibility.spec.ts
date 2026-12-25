@@ -25,33 +25,42 @@ async function focusRing(target: Locator) {
   await expect(target).toHaveCSS("outline-width", "3px");
 }
 
-test("two-column zoom and pan keep each Tab stop visible at 200% text", async ({ page }) => {
-  await page.setViewportSize({ width: 768, height: 620 });
-  await page.goto(root);
-  await expect(button(page, "Choose a photo")).toBeEnabled();
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = "200%";
-  });
-  await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
-  await focusRing(button(page, "Place left eye"));
-  for (const name of [
-    "Zoom in",
-    "Pan left",
-    "Pan up",
-    "Pan down",
-    "Pan right",
-    "Left eye not placed",
-  ]) {
-    await tab(page);
-    const control = button(page, name);
-    await focusRing(control);
-    if (name === "Zoom in") {
-      await page.keyboard.press("Enter");
+for (const [width, height] of [
+  [768, 620],
+  [320, 480],
+] as const) {
+  test(`zoom, pan and both eye labels stay visible at ${width} × ${height} with 200% text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(root);
+    await expect(button(page, "Choose a photo")).toBeEnabled();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
+    await focusRing(button(page, "Place left eye"));
+    for (const name of [
+      "Zoom in",
+      "Pan left",
+      "Pan up",
+      "Pan down",
+      "Pan right",
+      "Left eye not placed",
+      "Right eye not placed",
+    ]) {
+      await tab(page);
+      const control = button(page, name);
       await focusRing(control);
+      if (name.endsWith("eye not placed")) await expect(control).toBeInViewport({ ratio: 0.99 });
+      if (name === "Zoom in") {
+        await page.keyboard.press("Enter");
+        await focusRing(control);
+      }
     }
-  }
-  await checkLayout(page);
-});
+    await checkLayout(page);
+  });
+}
 
 test("keyboard from file choice through recovery, four missing points and the downloaded sheet", async ({
   page,

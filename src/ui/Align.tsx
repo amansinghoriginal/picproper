@@ -2,7 +2,7 @@ import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Mark, Point } from "../core/geometry";
 import { usPassportPrint } from "../profiles/usPassportPrint";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
-import { watchWorkspace } from "./focus";
+import { keepFocusVisible, watchWorkspace } from "./focus";
 import { PointTips } from "./Help";
 import { Pan } from "./Pan";
 import { fitView, inspect, maxZoom, PhotoBoard } from "./PhotoBoard";
@@ -178,6 +178,7 @@ export function Align({
                 key={name}
                 type="button"
                 aria-pressed={name === selected}
+                onFocus={keepFocusVisible}
                 onClick={() => select(name, marks[name])}
               >
                 <span aria-hidden="true">{marks[name] ? "✓" : i + 1}</span>
