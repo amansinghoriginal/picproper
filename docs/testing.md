@@ -4,7 +4,7 @@ Test the [user journey](product.md) and [privacy boundary](architecture.md), not
 
 ## Every pull request
 
-Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. The [current suite](../tests/welcome.spec.ts) exercises the production welcome screen at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction, reload and network observation. See [local setup](../README.md#run-locally) and the [dependency inventory](dependencies.md).
+Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. `npm test` runs [synthetic geometry tests](../tests/geometry.unit.ts) with Node's built-in test runner before the [browser suite](../tests/welcome.spec.ts). The latter exercises the production welcome screen at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction, reload and network observation. See [local setup](../README.md#run-locally) and the [dependency inventory](dependencies.md).
 
 - Automate formatting, lint, type checks, production build and the privacy checks below. Run a small landmark regression suite and report performance changes without hard timing cutoffs.
 - Pin dependencies. Review changes to transitive code, model provenance, license compatibility, notices and network behavior.
