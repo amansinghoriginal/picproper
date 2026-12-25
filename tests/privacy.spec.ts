@@ -1,5 +1,5 @@
 import { setTimeout } from "node:timers/promises";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { marker, png } from "./charts";
 import { observePrivacy } from "./observePrivacy";
 import { serveBuild } from "./offlineServer";
@@ -429,26 +429,10 @@ test("rejects private state and logs without reporting the marker", async ({ con
   expect(report).not.toContain(marker);
 });
 
-async function observedHost(context: BrowserContext, base: string) {
-  const host = await serveBuild(base);
-  // Firefox and WebKit do not expose every worker request to Playwright. Watch
-  // both the original fetch captured by the worker and its blocked runtime APIs.
-  const observe = `(${observePrivacy})("");`;
-  host.control.worker = `${observe}\n${host.control.worker}\n${observe}`;
-  await context.addInitScript(() => {
-    if (location.protocol === "about:") return;
-    const signals = new BroadcastChannel("worker-privacy");
-    signals.onmessage = ({ data }) => {
-      if (window.workerAudit?.ready) console.error(data);
-    };
-  });
-  return host;
-}
-
 test("the active service worker rejects and reports even blocked runtime attempts", async ({
   context,
 }) => {
-  const host = await observedHost(context, "/picproper/");
+  const host = await serveBuild("/picproper/", context);
   try {
     host.control.worker += `
       self.addEventListener("message", (event) => {
@@ -489,7 +473,7 @@ test("connected and disconnected production sessions stay private through exit",
     ["/", "/picproper/"].flatMap((base) =>
       [false, true].map(async (offline) => {
         const context = await browser.newContext();
-        const host = await observedHost(context, base);
+        const host = await serveBuild(base, context);
         return { host, offline, context };
       }),
     ),
@@ -581,8 +565,8 @@ test("connected and disconnected production sessions stay private through exit",
       expect(await chart.evaluate((canvas) => [canvas.width, canvas.height])).toEqual([0, 0]);
       await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
       await select(page);
-      await close();
-      expect(host.control.requests).toBe(requests);
+      // Count every request through exit, before a new startup can check sw.js.
+      await close(() => expect(host.control.requests).toBe(requests));
     }
   } finally {
     await Promise.all(cases.flatMap(({ context, host }) => [context.close(), host.stop()]));

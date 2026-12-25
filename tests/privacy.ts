@@ -1,7 +1,7 @@
 import { type BrowserContext, expect, type Page, type Request } from "@playwright/test";
 import { marker } from "./charts";
 import { observePrivacy } from "./observePrivacy";
-import { expectedCache, mark, script, staticFiles, style, version } from "./staticFiles";
+import { current, mark, script, staticFiles, style } from "./staticFiles";
 
 export const root = "http://127.0.0.1:4173/";
 export const subpath = "http://127.0.0.1:4174/picproper/";
@@ -32,10 +32,10 @@ function startupFiles(url: string) {
   ]);
 }
 
-async function inspect(page: Page, url: string) {
+export async function inspect(page: Page, url: string, versions = [current]) {
   // Return categories only, never storage contents, URLs, filenames or log messages.
   const leaks = await page.evaluate(
-    async ({ url, marker, expectedCache, version }) => {
+    async ({ url, marker, versions }) => {
       const leaks: string[] = [];
       if (location.href !== url) leaks.push("URL");
       if (window.name || history.state !== null) leaks.push("navigation state");
@@ -48,10 +48,14 @@ async function inspect(page: Page, url: string) {
       const worker = navigator.serviceWorker.controller;
       if (worker?.state !== "activated" || worker.scriptURL !== `${url}sw.js`)
         leaks.push("service worker");
-      const name = `picproper:${location.pathname}:${version}`;
       const names = await caches.keys();
-      if (names.length !== 1 || names[0] !== name) leaks.push("cache name");
-      else {
+      if (names.length !== versions.length) leaks.push("cache name");
+      for (const { version, expectedCache } of versions) {
+        const name = `picproper:${location.pathname}:${version}`;
+        if (!names.includes(name)) {
+          leaks.push("cache name");
+          continue;
+        }
         const cache = await window.inspectCache(name);
         const keys = await cache.keys();
         if (keys.length !== expectedCache.length) leaks.push("cache inventory");
@@ -79,7 +83,7 @@ async function inspect(page: Page, url: string) {
       if ((await indexedDB.databases()).length) leaks.push("database");
       return leaks;
     },
-    { url, marker, expectedCache, version },
+    { url, marker, versions },
   );
   if ((await page.context().cookies()).length) leaks.push("cookie");
   return leaks;
@@ -224,12 +228,13 @@ export async function openPrivate(
     await check();
   }
 
-  async function close() {
+  async function close(afterExit?: () => void) {
     await check();
     leaving = true;
     await page.goto("about:blank");
     leaving = false;
     assertClean();
+    afterExit?.();
     if (offline) await context.setOffline(false);
     await start();
     await page.close();

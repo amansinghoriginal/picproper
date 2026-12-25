@@ -1,6 +1,7 @@
 // Vite prepends the version and the exact static files for this build.
 const scope = self.registration.scope;
-const name = `picproper:${new URL(scope).pathname}:${build.version}`;
+const prefix = `picproper:${new URL(scope).pathname}:`;
+const name = prefix + build.version;
 const assets = build.assets.map((file) => ({ ...file, url: new URL(file.path, scope).href }));
 const documentFile = assets.find((file) => file.path === "index.html");
 const editor = assets.filter((file) => file.type === "text/javascript" || file.type === "text/css");
@@ -34,11 +35,15 @@ for (const api of ["fetch", "importScripts", "WebSocket", "EventSource", "WebTra
   Object.defineProperty(self, api, { value: denied });
 }
 
+async function hash(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
+
 async function verified(file, response) {
   if (response?.status !== 200) return;
   const bytes = await response.arrayBuffer();
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== file.hash) return;
+  if ((await hash(bytes)) !== file.hash) return;
   // No host-specific metadata in storage or in the reconstructed response.
   return new Response(bytes, { headers: { "Content-Type": file.type } });
 }
@@ -52,9 +57,7 @@ async function complete(files = assets) {
   return (await Promise.all(files.map(read))).every(Boolean);
 }
 
-async function prepare(deadline) {
-  if (await complete()) return true;
-  const cache = await caches.open(name);
+async function stage(deadline) {
   // A delayed registration or message must not start work after the page's startup gate.
   const remaining = deadline - Date.now();
   if (!(remaining > 0 && remaining <= 3000)) return false;
@@ -67,8 +70,11 @@ async function prepare(deadline) {
   });
   try {
     const files = await Promise.all(downloads);
-    await Promise.all(files.map(({ file, response }) => cache.put(file.url, response)));
-    return await complete();
+    const cache = await caches.open(name);
+    const writes = await Promise.allSettled(
+      files.map(({ file, response }) => cache.put(file.url, response)),
+    );
+    return writes.every((write) => write.status === "fulfilled") && (await complete());
   } finally {
     controller.abort();
     clearTimeout(timeout);
@@ -77,14 +83,101 @@ async function prepare(deadline) {
   }
 }
 
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// A browser may discover a worker at any time. Only the active controller
+// can authorize downloads, and only inside a page's startup budget.
+let authorize;
+async function install() {
+  const grant = new Promise((resolve) => {
+    authorize = resolve;
+    setTimeout(() => resolve(), 3500);
+  });
+  const { version, ...manifest } = build;
+  if (
+    manifest.model !== null ||
+    (await hash(new TextEncoder().encode(JSON.stringify(manifest)))) !== version
+  )
+    throw new Error("Incompatible build");
+  if (!self.registration.active || (await complete())) return;
+  const permission = await grant;
+  if (!permission || permission.version === version) throw new Error("No update window");
+  if (!(await stage(permission.deadline).catch(() => false))) {
+    await caches.delete(name);
+    throw new Error("Unverified update");
+  }
+}
+
+async function activate() {
+  await self.clients.claim();
+  // Normal activation waits for every previous controlled tab to leave.
+  if (!(await complete())) return;
+  for (const key of await caches.keys()) {
+    if (key !== name && key.startsWith(prefix) && /^[\w+/]{43}=$/.test(key.slice(prefix.length)))
+      await caches.delete(key);
+  }
+}
+
+async function checkForUpdate(deadline) {
+  const registration = self.registration;
+  const remaining = deadline - Date.now();
+  if (registration.waiting || !(remaining > 0 && remaining <= 3000)) return;
+  if (!registration.installing) {
+    // Firefox can queue update() behind an automatic check that's already
+    // installing. Authorize that worker rather than waiting on our own job.
+    await new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        registration.removeEventListener("updatefound", done);
+        resolve();
+      };
+      const timer = setTimeout(done, remaining);
+      registration.addEventListener("updatefound", done);
+      registration.update().then(done, done);
+    });
+  }
+  const candidate = registration.installing;
+  if (candidate && Date.now() < deadline) {
+    candidate.postMessage({ action: "stage", deadline, version: build.version });
+    while (candidate.state === "installing") {
+      await new Promise((resolve) =>
+        candidate.addEventListener("statechange", resolve, { once: true }),
+      );
+    }
+  }
+}
+
+async function prepare(client, { deadline, update }, matches) {
+  const ready = await complete();
+  if (ready && !matches) return false;
+  if ((await self.clients.matchAll()).some((other) => other.id !== client.id)) return ready;
+  // With an evicted editor, the online fallback may already be running the
+  // next script. Permit discovery, but never acknowledge it as this build.
+  if (update) await checkForUpdate(deadline);
+  return matches && (ready || (!self.registration.waiting && (await stage(deadline))));
+}
+
+let preparing;
+self.addEventListener("install", (event) => event.waitUntil(install()));
+self.addEventListener("activate", (event) => event.waitUntil(activate()));
 self.addEventListener("message", (event) => {
+  if (event.data?.action === "stage" && event.source?.scriptURL === self.location.href) {
+    authorize?.(event.data);
+    return;
+  }
   const [port] = event.ports;
   if (!port || ![scope, documentFile.url].includes(event.source?.url)) return;
-  if (!assets.some((file) => file.type === "text/javascript" && file.url === event.data?.script))
-    return;
-  const result = event.data.action === "prepare" ? prepare(event.data.deadline) : complete();
-  event.waitUntil(result.catch(() => false).then((ready) => port.postMessage(ready)));
+  const data = event.data;
+  const matches =
+    data?.profile?.id === build.profile.id &&
+    data.profile.revision === build.profile.revision &&
+    data.model === build.model &&
+    assets.some((file) => file.type === "text/javascript" && file.url === data.script);
+  if (data?.action === "prepare") {
+    preparing ??= prepare(event.source, data, matches).finally(() => {
+      preparing = undefined;
+    });
+  }
+  const result = data?.action === "prepare" ? preparing : complete();
+  event.waitUntil(result.catch(() => false).then((ready) => port.postMessage(matches && ready)));
 });
 
 async function serve(file) {

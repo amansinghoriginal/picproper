@@ -1,6 +1,12 @@
 declare global {
   interface Window {
-    workerAudit: { ready: boolean; replies: number; stopped: boolean; revoked: boolean };
+    workerAudit: {
+      ready: boolean;
+      readyAt: number;
+      replies: number;
+      stopped: boolean;
+      revoked: boolean;
+    };
     inspectCache: (name: string) => Promise<Cache>;
   }
 }
@@ -46,13 +52,13 @@ export function observePrivacy(workerSetup: string) {
   }
   if (typeof window === "undefined") {
     const signals = new BroadcastChannel("worker-privacy");
-    observe((category) => signals.postMessage(category));
+    observe((category) => signals.postMessage({ category, at: Date.now() }));
     return;
   }
   window.inspectCache = caches.open.bind(caches);
   observe();
 
-  const state = { ready: false, replies: 0, stopped: false, revoked: false };
+  const state = { ready: false, readyAt: Infinity, replies: 0, stopped: false, revoked: false };
   window.workerAudit = state;
   let scriptUrl: string | undefined;
   const { createObjectURL, revokeObjectURL } = URL;
@@ -71,7 +77,10 @@ export function observePrivacy(workerSetup: string) {
       if (args[0] !== scriptUrl) console.error("Unexpected worker");
       const worker = Reflect.construct(target, args) as Worker;
       worker.addEventListener("message", ({ data }) => {
-        if (data === "ready") state.ready = true;
+        if (data === "ready") {
+          state.readyAt = Date.now();
+          state.ready = true;
+        }
         if (data instanceof Uint8Array) state.replies++;
       });
       const terminate = worker.terminate.bind(worker);

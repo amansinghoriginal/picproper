@@ -1,3 +1,5 @@
+import { usPassportPrint } from "./profiles/usPassportPrint";
+
 async function activeWorker(prepare: boolean, signal: AbortSignal) {
   const workers = navigator.serviceWorker;
   if (!workers || !window.caches) return;
@@ -37,6 +39,7 @@ export async function offlineReady(action: "prepare" | "check"): Promise<boolean
   );
   let timer = window.setTimeout(() => controller.abort(), 3500);
   try {
+    const update = action === "prepare" && !!navigator.serviceWorker?.controller;
     const worker = await Promise.race([
       activeWorker(action === "prepare", controller.signal),
       timeout,
@@ -49,7 +52,18 @@ export async function offlineReady(action: "prepare" | "check"): Promise<boolean
     const reply = new Promise<boolean>((resolve) => {
       port1.onmessage = ({ data }) => resolve(data === true);
     });
-    worker.postMessage({ action, deadline: Date.now() + 3000, script: import.meta.url }, [port2]);
+    const { id, version: revision } = usPassportPrint;
+    worker.postMessage(
+      {
+        action,
+        update,
+        deadline: Date.now() + 3000,
+        script: import.meta.url,
+        profile: { id, revision },
+        model: null,
+      },
+      [port2],
+    );
     return await Promise.race([reply, timeout]);
   } catch {
     return false;
