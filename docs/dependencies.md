@@ -1,0 +1,23 @@
+# Welcome screen dependencies
+
+## Shipped in `dist/`
+
+React and React DOM render the interface and update the selected guidance in memory. React DOM brings Scheduler for coordinating rendering. All three use the MIT license (copyright Meta Platforms, Inc. and affiliates), compatible with GPL-3.0-only. Vite writes their full copyright and license notices to `THIRD-PARTY-NOTICES.md` in the build. Keep that file with the bundle.
+
+The logo, icons and synthetic portraits are original project SVGs. Text uses system fonts. The app loads its script, stylesheet and mark locally; following the GitHub link is a user-initiated navigation. There are no remote assets, model files or telemetry services.
+
+## Build and verification only
+
+The [manifest](../package.json) pins the Node.js and npm pair and all direct packages. The [lockfile](../package-lock.json) records exact versions, SHA-512 archive integrity and licenses, including optional platform binaries. Registry URLs are omitted so a contributor's registry mirror does not become a build requirement. [npm configuration](../.npmrc) disables dependency install scripts.
+
+| Tool | Purpose and dependency review |
+| --- | --- |
+| Node.js and npm | Run the build and install the locked tree. Node.js is MIT with [bundled notices](https://github.com/nodejs/node/blob/v24.24.0/LICENSE); npm CLI is Artistic-2.0. |
+| TypeScript | Strict type checking (Apache-2.0, including native binaries). Node, React and React DOM declarations, `csstype` and `undici-types` supply API types (MIT). |
+| Vite | Local development, production bundling, notices and preview. Vite, Rolldown and its bindings, Oxc types, file matching and watching, PostCSS and Nano ID are MIT. Lightning CSS and bindings are MPL-2.0; `detect-libc` is Apache-2.0, `picocolors` ISC and `source-map-js` BSD-3-Clause. |
+| Biome | One formatter and linter including platform binaries (MIT or Apache-2.0). |
+| Playwright Test | Test runner, browser automation and local server lifecycle (Playwright and its core: Apache-2.0). The pinned package selects test browser revisions; install them separately, not in the app. |
+| `@axe-core/playwright` | Runs axe-core accessibility checks on the rendered page (both MPL-2.0). |
+| GitHub Actions | [Checkout and Node setup](../.github/workflows/checks.yml) use full upstream commit IDs, including their bundled dependencies (MIT actions, copyright GitHub, Inc. and contributors). They read the PR and provision Node without retaining checkout credentials or sharing a dependency cache. |
+
+Setup downloads packages and test browsers. The PR job also installs system libraries. None of these tools or browser installations are redistributed as part of the app. Follow the [maintenance and release requirements](maintenance.md) before updates or publication.

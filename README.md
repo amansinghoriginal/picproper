@@ -18,6 +18,29 @@ PicProper is designed to process photos in your browser without uploading them. 
 
 PicProper is independent of the U.S. Department of State. Check the [official photo requirements](https://travel.state.gov/en/passports/apply/help/photos.html) before applying.
 
+## Run locally
+
+The welcome screen lets you choose Adult, Child or Baby to see photo tips. Photo selection, editing and downloads are not available yet.
+
+Use Node.js 24.24.0 with its bundled npm 11.21.3. With nvm, run `nvm install` in the checkout. Then run:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite. Stop it with Ctrl+C. To reproduce the [pull request checks](docs/testing.md#every-pull-request) from a clean checkout:
+
+```sh
+npm ci
+npm run check
+npm run build
+npx playwright install --only-shell chromium firefox webkit
+npm test
+```
+
+On Linux, add `--with-deps` to the browser installation if system libraries are missing. Browser installation needs network access; repeat it when Playwright changes. `npm run check` checks formatting, lint and strict types. Use `npm run format` to apply formatting. `npm test` serves the existing `dist/` on loopback ports 4173 and 4174, so rebuild after edits. The network check includes over a minute of idle time.
+
 ## Project documentation
 
 Start with the [guiding principles](docs/principles.md) to understand how PicProper makes design and engineering decisions.
