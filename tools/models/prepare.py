@@ -16,8 +16,9 @@ from convert import convert
 ROOT = Path(".models")
 SOURCES = ROOT / "sources"
 ASSETS = json.loads(Path(__file__).with_name("assets.json").read_text())
-ORT = "https://raw.githubusercontent.com/microsoft/onnxruntime/6af1a932e2286d5c58166085d24c68783033edee/"
-EMSCRIPTEN = "https://raw.githubusercontent.com/emscripten-core/emscripten/4.0.23/"
+ORT_REVISION = "41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496"
+ORT = f"https://raw.githubusercontent.com/microsoft/onnxruntime/{ORT_REVISION}/"
+EMSCRIPTEN = "https://raw.githubusercontent.com/emscripten-core/emscripten/7a5d93b50f6a3a35e85a0d2fc9e667b8498e6aed/"
 COMPILERS = {
     "osx-aarch_64": "54960dc0dd71d714d653ec2050bd3f3b0e8393f4c3f174dffc89445e5cee601f",
     "osx-x86_64": "47eb86a5ea0eed207916b81534774ab046036a66c2678cc3c2310c41cda9c2ed",
@@ -89,6 +90,25 @@ def models():
             save("candidate", output, convert(original, protoc, schema))
 
 
+def eigen_sources():
+    # ORT also carries a modified MPL header outside the Eigen archive.
+    source(
+        ORT + "include/onnxruntime/core/platform/EigenNonBlockingThreadPool.h",
+        "030b6c3d8ff11add5ecb5d5d148facb60e6567fefea7e5b8ef54f55ee3f5e916",
+    )
+    deps = (ROOT / "notices" / "deps.txt").read_text().splitlines()
+    eigen = next(row for row in deps if row.startswith("eigen;"))
+    source(eigen.split(";")[1], "6a60d76351f97132669daeeb721d6bf14b008101883ad2d687a3201c5c461eb0")
+    source(
+        ORT + "cmake/patches/eigen/s390x-build.patch",
+        "6d41f4504f665bc591336c668a1aa16ffc5e0f02fe9c2f9c46c6f5660b54c849",
+    )
+    source(
+        ORT + "cmake/patches/eigen/s390x-build-werror.patch",
+        "a1a7b0ca8382cb00542587b6bc725f59abd59ad5bb491825f7876ad6e344ef0b",
+    )
+
+
 def main():
     for group in [*ASSETS, "sources"]:
         (ROOT / group).mkdir(parents=True, exist_ok=True)
@@ -102,6 +122,7 @@ def main():
         save("notices", library + ".txt", download(EMSCRIPTEN + f"system/lib/{library}/LICENSE.TXT"))
     for path in ("LICENSE", "ThirdPartyNotices.txt", "cmake/deps.txt"):
         save("notices", Path(path).name, download(ORT + path))
+    eigen_sources()
     models()
     package(
         "onnxruntime-web@1.31.1",
@@ -112,6 +133,9 @@ def main():
             "ort-wasm-simd-threaded.wasm": "dist/ort-wasm-simd-threaded.wasm",
         },
     )
+    build_id = f"ORT Build Info: git-branch=HEAD, git-commit-id={ORT_REVISION[:9]},"
+    if build_id.encode() not in (ROOT / "candidate" / "ort-wasm-simd-threaded.wasm").read_bytes():
+        raise ValueError("WASM build ID does not match the pinned ORT source")
     package(
         "@tensorflow/tfjs-tflite@0.0.1-alpha.10",
         "ce63551608097a5ecb0f0128fc64c53c15843a851fcd17f83e66e1908a628d71",
