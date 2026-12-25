@@ -1,0 +1,23 @@
+# Product and user experience
+
+PicProper helps people turn photos they already have into inexpensive, print-ready U.S. passport photos. The first release focuses on paper applications. It does not capture, retouch, order prints, submit applications or guarantee acceptance.
+
+## Five screens
+
+| Screen | Default experience |
+| --- | --- |
+| Welcome | Choose Adult, Child or Baby for the batch. Select existing photos or try public samples. Keep samples separate from personal photos. |
+| Photos | Skip for one photo. Allow six photos on phones and twelve on wide screens. Explain limits; never silently drop files on import or resize. Add, remove or open any photo. Change batch guidance without reimporting. |
+| Align | Suggest eye centers and chin for the open photo only, then prompt for the crown. Let the user correct and confirm all four points. Undo reverses one edit. Reset restores suggestions or clears manual points. |
+| Review | Show the clean crop first, not a score. Show problems and corrections prominently. Offer 100% inspection, measurements, age-specific reminders and adjustments on demand. Use or skip the photo, then advance. |
+| Save | Preview the actual 4 x 6 sheets. Offer individual 2 x 2 photos, copy counts, format options and expandable printing tips. Starting over clears the session. |
+
+## Layout and interaction defaults
+
+- Keep the photo prominent, with one instruction and one primary action. Use a warm white background (`#fafaf7`), dark text (`#18223c`) and blue actions (`#304fe8`). No automatic ranking or separate automation interface.
+- At 760 CSS pixels or less, stack the photo above thumb-friendly controls. Use two gallery columns and reveal details on tap. On wider screens put controls beside the photo. Increase the batch limit at 920 CSS pixels. Keep the privacy shield at bottom left and the repository link at bottom right.
+- Support tap-to-place, drag with a magnifier, pinch and zoom buttons. Inspection zoom never changes the crop or invalidates approval.
+- In **Adjust framing**, allow pan, zoom and rotation with live measurements. Show the centerline, crown, chin, headroom and eye band here only, with a toggle. Pair green or amber with an in-range or out-of-range label. Never print overlays.
+- Target [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/). Allow keyboard placement and nudging of every point. Provide non-drag alternatives, named controls, visible focus and spoken status changes. Aim for 44 x 44 CSS pixel touch targets. Never rely on color alone.
+
+See [photo rules](photo-rules.md) for how warnings and overrides work.
