@@ -10,6 +10,14 @@ The logo, icons and synthetic portraits are original project SVGs. Text uses sys
 
 The [local landmark preparation experiment](models.md) has a separate asset and rights inventory. It is not part of `npm ci`, the app build or the manual workflow.
 
+### Practice portraits
+
+The three Adult, three Child and three Baby drawings in [Portrait.tsx](../src/ui/Portrait.tsx) are original project artwork under [GPL-3.0-only](../LICENSE), adapted from the project's [welcome portraits](https://github.com/amansinghoriginal/picproper/blob/b385daf8599b1b980cfb94957735d504c82340c3/src/ui/Portrait.tsx). Changes include eye placement and highlights, hair, skin and clothing variations, wider framing and off-center examples. No external photos, traced likenesses, fonts or datasets are involved. Use, modify and redistribute under that license; keep the license and notices, identify changes and supply corresponding source with distributed builds.
+
+To reproduce a set, pick an age and choose **Try 3 samples**. The same paths used for the welcome illustration are drawn with `Path2D` on a 400-unit square, scaled to 1000 × 1000 pixels. The head centers are at 50%, 44% and 55% of the width. The browser generates the PNGs locally; antialiasing and compressed bytes can vary. These are placement exercises, not evidence of photo suitability or detection accuracy.
+
+Only this bounded drawing canvas uses `toDataURL`, because idle-scheduled `toBlob` can stall for several seconds in Chromium. Decode the string directly into PNG bytes in memory, never pass it to a URL consumer and never put personal pixels on this canvas. The ordinary import and verified print paths handle the resulting Blobs.
+
 ## Build and verification only
 
 The [manifest](../package.json) pins the Node.js and npm pair and all direct packages. The [lockfile](../package-lock.json) records exact versions, SHA-512 archive integrity and licenses, including optional platform binaries. Registry URLs are omitted so a contributor's registry mirror does not become a build requirement. [npm configuration](../.npmrc) disables dependency install scripts.

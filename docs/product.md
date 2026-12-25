@@ -21,3 +21,7 @@ PicProper helps people turn photos they already have into inexpensive, print-rea
 - Target [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/). Allow keyboard placement and nudging of every point. Provide non-drag alternatives, named controls, visible focus and spoken status changes. Aim for 44 x 44 CSS pixel touch targets. Never rely on color alone.
 
 See [photo rules](photo-rules.md) for how warnings and overrides work.
+
+## Practice without personal photos
+
+**Try 3 samples** is only available on Welcome after startup, with no personal import in progress. It opens a labeled demo with three [local illustrations](dependencies.md#practice-portraits) for the chosen age. Keep the age fixed and the picker, add, replace and remove controls out of the demo. Use the ordinary photo session, manual placement, review, warning decisions and verified downloads. No prefilled marks, selections or simulated results. **Exit demo** and page exit cancel pending work and clear the whole session. A failed demo returns to Welcome rather than opening a partial set.

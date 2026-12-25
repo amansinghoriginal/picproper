@@ -82,3 +82,32 @@ test("choice works offline and is not restored on reload", async ({ page, contex
   await page.reload();
   await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
 });
+
+test("Privacy starts at the heading on every open, even after scrolling to Close", async ({
+  page,
+}) => {
+  await page.goto(root);
+  const privacy = page.getByRole("button", { name: /Privacy: No uploads/ });
+  const dialog = page.getByRole("dialog", { name: "Privacy" });
+  const heading = dialog.getByRole("heading", { name: "Privacy" });
+  const close = dialog.getByRole("button", { name: "Close" });
+  for (const [width, height] of [
+    [320, 568],
+    [568, 320],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const useEscape of [false, true]) {
+      await privacy.tap();
+      await expect(heading).toBeFocused();
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      expect(await dialog.evaluate((node) => node.scrollTop)).toBe(0);
+      await close.focus();
+      await expect(close).toBeInViewport();
+      expect(await dialog.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+      if (useEscape) await page.keyboard.press("Escape");
+      else await close.tap();
+      await expect(dialog).toBeHidden();
+      await expect(privacy).toBeFocused();
+    }
+  }
+});

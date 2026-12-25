@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { photoAccept } from "../core/photo";
-import { ages, photoTips } from "../profiles/usPassportPrint";
 import { PhotoSession } from "../session/PhotoSession";
 import { enterPrivateMode } from "../startup";
 import { Align } from "./Align";
 import { Gallery } from "./Gallery";
+import { Footer, Guidance, PhotoTips } from "./Guidance";
 import mark from "./mark.svg";
-import { Portrait } from "./Portrait";
+import { Portrait, samples } from "./Portrait";
 import { Review } from "./Review";
 import { Save } from "./Save";
 
@@ -24,8 +31,13 @@ export function Welcome() {
     session.snapshot,
   );
   const limit = useSyncExternalStore(watchWidth, batchLimit);
+  const [demo, setDemo] = useState<"loading" | "ready">();
+  const [sampleError, setSampleError] = useState(false);
+  const [seenNotices, setSeenNotices] = useState<readonly string[]>();
+  const sampleRun = useRef<symbol | null>(null);
   const gallery = items.length > 0 && !photo;
   const batch = items.length > 1;
+  const welcome = !demo && !items.length;
   const [ready, setReady] = useState(false);
   const [view, setView] = useState<"align" | "review" | "sheet">("align");
   const review = view === "align" ? undefined : photo?.review;
@@ -33,14 +45,46 @@ export function Welcome() {
   const picker = useRef<HTMLInputElement>(null);
   const choose = useRef<HTMLButtonElement>(null);
   const logo = useRef<HTMLImageElement>(null);
-  const previousCount = useRef(0);
+  const wasWelcome = useRef(true);
 
-  useEffect(() => {
-    if (previousCount.current && !items.length) choose.current?.focus();
-    previousCount.current = items.length;
-  }, [items.length]);
+  useLayoutEffect(() => {
+    if (!wasWelcome.current && welcome) {
+      choose.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+    wasWelcome.current = welcome;
+  }, [welcome]);
+
+  const reset = useCallback(() => {
+    sampleRun.current = null;
+    setDemo(undefined);
+    setSampleError(false);
+    setSeenNotices(undefined);
+    setView("align");
+    session.reset();
+  }, [session]);
+
+  async function trySamples() {
+    if (!ready || !welcome || session.snapshot().pending || sampleRun.current) return;
+    reset();
+    session.edit(age);
+    const run = Symbol();
+    sampleRun.current = run;
+    setDemo("loading");
+    try {
+      await session.add(samples(age), 6);
+      if (sampleRun.current !== run) return;
+      if (session.snapshot().notices.length) throw new Error("Incomplete demo");
+      setDemo("ready");
+    } catch {
+      if (sampleRun.current !== run) return;
+      reset();
+      setSampleError(true);
+    }
+  }
 
   function open(id?: number, sheet = false) {
+    if (gallery) setSeenNotices(notices);
     session.open(id);
     setView(sheet ? "sheet" : "review");
   }
@@ -56,7 +100,6 @@ export function Welcome() {
       if (import.meta.env.PROD) await enterPrivateMode();
       setReady(true);
     }
-    const reset = () => session.reset();
     if (document.readyState === "complete") void finishStartup();
     else window.addEventListener("load", finishStartup);
     window.addEventListener("pagehide", reset);
@@ -65,43 +108,7 @@ export function Welcome() {
       window.removeEventListener("pagehide", reset);
       reset();
     };
-  }, [session]);
-
-  const guidance = (
-    <>
-      <fieldset>
-        <legend>{batch ? "Guidance for all photos" : "Who’s in the photo?"}</legend>
-        <div className="choices">
-          {ages.map((option) => (
-            <label key={option}>
-              <input
-                type="radio"
-                name="age"
-                value={option}
-                checked={age === option}
-                onChange={() => session.edit(option)}
-              />
-              <span>
-                <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
-                  <path d="m5 12 5 5L20 7" />
-                </svg>
-                {option}
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      {batch && (
-        <p className="batch-note">Changing guidance clears all print selections, not your edits.</p>
-      )}
-      <p className="tip" role="status" aria-atomic="true">
-        <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
-          <path d="M9 17c0-3-4-4-4-9a7 7 0 1 1 14 0c0 5-4 6-4 9Zm1 4h4" />
-        </svg>
-        {photoTips[age]}
-      </p>
-    </>
-  );
+  }, [reset]);
 
   return (
     <>
@@ -110,10 +117,15 @@ export function Welcome() {
           <img ref={logo} src={mark} alt="" width="40" height="40" />
           PicProper
         </div>
-        {batch && photo ? (
-          <button type="button" className="secondary all-photos" onClick={() => open()}>
-            All photos
-            {!approval && (
+        {photo ? (
+          <button
+            type="button"
+            className="secondary all-photos"
+            disabled={pending}
+            onClick={() => open()}
+          >
+            {batch ? "All photos" : "Add or manage photos"}
+            {batch && !approval && (
               <span aria-live="polite">
                 {" "}
                 · {items.indexOf(photo) + 1} of {items.length}
@@ -131,13 +143,24 @@ export function Welcome() {
           </span>
         )}
       </header>
-
-      <main className={gallery ? "editing photos" : photo ? "editing" : undefined}>
-        {gallery ? (
+      {demo && (
+        <div className="demo">
+          <strong>Demo · {age} drawings</strong>
+          <button type="button" onClick={reset}>
+            Exit demo
+          </button>
+        </div>
+      )}
+      <main className={welcome ? undefined : gallery ? "editing photos" : "editing"}>
+        {demo === "loading" ? (
+          <div className="prompt">
+            <h1>Preparing samples…</h1>
+          </div>
+        ) : gallery ? (
           <Gallery
             session={session}
             limit={limit}
-            onAdd={() => picker.current?.click()}
+            onAdd={demo ? undefined : () => picker.current?.click()}
             onOpen={open}
           />
         ) : approval && pending ? (
@@ -175,115 +198,128 @@ export function Welcome() {
               <h1>
                 Passport photos, <span>made simple.</span>
               </h1>
-              <p>
-                Use a photo from the last six months with a plain white or off-white background.
-              </p>
+              <p>Make two passport photos for the price of one 4 × 6 print.</p>
             </div>
             <Portrait age={age} />
           </>
         )}
-
-        <div className="guidance">
-          {approval ? null : review ? (
-            <details>
-              <summary>Photo tips · {age}</summary>
-              {guidance}
-              <p>
-                Use a sharp, unaltered color photo from the last six months. Check for a plain white
-                or off-white background without shadows. Keep the full face visible, including under
-                any head covering.
-              </p>
-            </details>
-          ) : (
-            guidance
-          )}
-          <input
-            hidden
-            disabled={!ready || (batch && !gallery)}
-            ref={picker}
-            type="file"
-            multiple={!photo}
-            accept={photoAccept}
-            autoComplete="off"
-            aria-label="Photo file"
-            onChange={({ currentTarget }) => {
-              const files = Array.from(currentTarget.files ?? []);
-              currentTarget.value = "";
-              if (!ready || currentTarget.disabled) return;
-              if (gallery || files.length > 1) void session.add(files, batchLimit());
-              else if (files[0]) void session.select(files[0]);
-            }}
-          />
-          {photo && !batch && !pending && (
-            <button type="button" className="secondary" onClick={() => open()}>
-              Add or manage photos
-            </button>
-          )}
-          {!gallery && !batch && (
-            <>
-              <button
-                type="button"
-                className={photo ? "secondary replace" : "choose"}
-                disabled={!ready}
-                ref={choose}
-                onClick={() => picker.current?.click()}
-              >
-                <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
-                  <rect x="3" y="3" width="18" height="18" rx="3" />
-                  <circle cx="9" cy="9" r="2" />
-                  <path d="m3 18 5-5 3 3 5-6 5 6" />
-                </svg>
-                {photo ? "Choose another photo" : "Choose a photo"}
-              </button>
-              <p className="file-note" aria-live="polite">
-                {pending
-                  ? "Opening photo…"
-                  : photo
-                    ? error
-                      ? "Your previous photo is still open."
-                      : review
-                        ? null
-                        : "Photo ready"
-                    : `Choose up to ${limit} photos for the same age group. JPEG, PNG or supported HEIC/HEIF.`}
-              </p>
-              {error && <p role="alert">{error}</p>}
-            </>
-          )}
-          {!gallery && notices.length > 0 && <p role="alert">{notices.join(" ")}</p>}
-          {(items.length > 0 || pending) && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                if (pending) session.cancel();
-                else session.reset();
-                choose.current?.focus();
-              }}
-            >
-              {pending
-                ? "Cancel"
-                : batch
-                  ? "Start over · Remove all photos"
-                  : "Remove photo and start over"}
-            </button>
-          )}
-        </div>
+        {demo !== "loading" && !(demo && approval) && (
+          <div
+            className="guidance"
+            key={photo ? `tips-${photo.id}` : gallery ? "gallery" : "welcome"}
+          >
+            {!approval && (
+              <Guidance
+                age={age}
+                onChange={demo ? undefined : (option) => session.edit(option)}
+                batch={batch}
+                review={!!review}
+              />
+            )}
+            {!demo && (
+              <>
+                <input
+                  hidden
+                  disabled={!ready || (batch && !gallery)}
+                  ref={picker}
+                  type="file"
+                  multiple={!photo}
+                  accept={photoAccept}
+                  autoComplete="off"
+                  aria-label="Photo file"
+                  onChange={({ currentTarget }) => {
+                    const files = Array.from(currentTarget.files ?? []);
+                    currentTarget.value = "";
+                    if (!ready || currentTarget.disabled || sampleRun.current || !files.length)
+                      return;
+                    setSampleError(false);
+                    if (gallery || files.length > 1) void session.add(files, batchLimit());
+                    else if (files[0]) void session.select(files[0]);
+                  }}
+                />
+                {!gallery && !batch && (
+                  <>
+                    <button
+                      type="button"
+                      className={photo ? "secondary replace" : "choose"}
+                      disabled={!ready}
+                      ref={choose}
+                      onClick={() => picker.current?.click()}
+                    >
+                      <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <circle cx="9" cy="9" r="2" />
+                        <path d="m3 18 5-5 3 3 5-6 5 6" />
+                      </svg>
+                      {photo ? "Choose another photo" : "Choose a photo"}
+                    </button>
+                    <p className="file-note" aria-live="polite">
+                      {pending
+                        ? "Opening photo…"
+                        : photo
+                          ? error
+                            ? "Your previous photo is still open."
+                            : review
+                              ? null
+                              : "Photo ready"
+                          : `Choose up to ${limit} photos for the same age group.`}
+                    </p>
+                    {error && <p role="alert">{error}</p>}
+                  </>
+                )}
+                {!gallery && notices.length > 0 && notices !== seenNotices && (
+                  <p role="alert">{notices.join(" ")}</p>
+                )}
+                {welcome && (
+                  <>
+                    {sampleError && (
+                      <p role="alert">Couldn’t open the samples. Try again or choose a photo.</p>
+                    )}
+                    <div className="extras">
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={!ready || pending}
+                        onClick={trySamples}
+                      >
+                        Try 3 samples
+                      </button>
+                      <details>
+                        <summary>Photo tips</summary>
+                        <PhotoTips />
+                        <p>
+                          Choose a JPEG, still PNG or supported HEIC/HEIF. If needed, export a
+                          high-quality sRGB JPEG copy on your device, without filters. Keep the
+                          original.
+                        </p>
+                      </details>
+                    </div>
+                  </>
+                )}
+                {(items.length > 0 || pending) && (
+                  <button
+                    type="button"
+                    className="secondary clear"
+                    onClick={() => {
+                      if (pending) {
+                        session.cancel();
+                        choose.current?.focus();
+                      } else reset();
+                    }}
+                  >
+                    {pending
+                      ? "Cancel"
+                      : batch
+                        ? "Start over · Remove all photos"
+                        : "Remove photo and start over"}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </main>
-
-      <footer>
-        <span>
-          <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Zm-3.5 9.5L11 14l5-5" />
-          </svg>
-          No uploads or accounts needed.
-        </span>
-        <a href="https://github.com/amansinghoriginal/picproper" rel="noreferrer">
-          GitHub
-          <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M6 18 18 6M7 6h11v11" />
-          </svg>
-        </a>
-      </footer>
+      <Footer welcome={welcome} />
     </>
   );
 }

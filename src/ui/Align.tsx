@@ -8,10 +8,10 @@ import "./align.css";
 const { marks: order } = usPassportPrint;
 const labels = { leftEye: "Left eye", rightEye: "Right eye", crown: "Crown", chin: "Chin" };
 const instructions = {
-  leftEye: "Mark the left eye center as pictured.",
-  rightEye: "Mark the right eye center as pictured.",
-  crown: "Mark the top of the skull, not the hair.",
-  chin: "Mark the bottom of the chin, not the beard.",
+  leftEye: "Left eye center, as pictured.",
+  rightEye: "Right eye center, as pictured.",
+  crown: "Top of the skull, not the hair.",
+  chin: "Bottom of the chin, not the beard.",
 };
 
 export function Align({
@@ -81,7 +81,9 @@ export function Align({
     <>
       <div className="prompt">
         <h1>Align your photo</h1>
-        <p id="instruction">{instructions[selected]}</p>
+        <p id="instruction" aria-live="polite">
+          {instructions[selected]}
+        </p>
       </div>
       <div className="workspace">
         <PhotoBoard
@@ -155,9 +157,8 @@ export function Align({
                 aria-pressed={name === selected}
                 onClick={() => select(name, marks[name])}
               >
-                <span aria-hidden="true">{i + 1}</span>
+                <span aria-hidden="true">{marks[name] ? "✓" : i + 1}</span>
                 {labels[name]}
-                {marks[name] && <span aria-hidden="true">✓</span>}
                 <span className="visually-hidden">{marks[name] ? "placed" : "not placed"}</span>
               </button>
             ))}
@@ -169,12 +170,12 @@ export function Align({
             {Math.round(position.x)} across, {Math.round(position.y)} down.{" "}
             {Math.round(view.zoom * 100)}% zoom. {count} of 4 placed.{" "}
           </span>
-          {state === "placing" && "Tap the photo or use the arrow keys and Enter."}
+          {state === "placing" && "Tap the photo or use arrows and Enter."}
           {state === "order" &&
             "Check the eyes are left to right as pictured, with the crown above their line and the chin below."}
           {state === "coverage" &&
             "A square can’t fit around these points. Check the marks or choose a photo with more space."}
-          {state === "ready" && "Check all four points. Select one to move it."}
+          {state === "ready" && "Select a point to move it."}
           {state === "confirmed" && "Four points confirmed. Moving a point clears confirmation."}
         </p>
         <button

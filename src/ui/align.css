@@ -8,17 +8,19 @@
 }
 
 #root:has(.editing) header {
-  padding: 1.125rem 0;
+  padding: 1rem 0;
 }
 
 main.editing {
-  grid-template-columns: minmax(0, 1.4fr) minmax(17rem, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(min(17rem, 45%), 1fr);
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
   gap: 1rem clamp(1.25rem, 4vw, 3.5rem);
-  padding: 1.5rem 0 2rem;
+  padding: 1rem 0 2rem;
 }
 
 .prompt h1 {
-  font-size: clamp(1.875rem, 3.7vw, 3rem);
+  font-size: clamp(1.875rem, 3.4vw, 2.875rem);
 }
 
 .prompt p {
@@ -34,13 +36,21 @@ main.editing {
   grid-row: 1 / 4;
 }
 
+@media (min-width: 761px) and (min-height: 560px) {
+  .workspace:not(.gallery) {
+    position: sticky;
+    top: 1rem;
+    align-self: start;
+  }
+}
+
 .mat {
-  --board-height: clamp(21rem, 63svh, 40rem);
+  --board-height: clamp(20rem, 63svh, 40rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  min-height: var(--board-height);
-  padding: 0.5rem;
+  min-height: min(32rem, var(--board-height));
+  padding: 0.75rem;
   background: #e8ecf5;
   border-radius: 1.25rem;
 }
@@ -166,11 +176,14 @@ main.editing {
 }
 
 .tools {
+  flex-wrap: wrap;
   margin-top: 0.5rem;
 }
 
 .tools button {
+  flex: none;
   min-width: 44px;
+  max-width: 100%;
   width: auto;
   padding: 0 0.75rem;
 }
@@ -186,7 +199,6 @@ main.editing {
 
 .tools button:where(:disabled) {
   color: var(--muted);
-  opacity: 0.68;
   cursor: default;
 }
 
@@ -255,22 +267,24 @@ main.editing {
   margin-top: 0.375rem;
 }
 
-.editing summary {
-  min-height: 44px;
-  color: var(--blue);
-  font-weight: 600;
-  padding: 0.75rem 0;
-  cursor: pointer;
-}
-
-.placement details p + p {
-  margin-top: 0.625rem;
-}
-
 .editing .guidance {
-  border-top: 1px solid #dddfe6;
-  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
   font-size: 0.9375rem;
+}
+
+.editing .guidance:has(> details) {
+  margin-top: -1rem;
+  padding-top: 0;
+  font-size: 1rem;
+}
+
+.editing .guidance:has(> details) > details {
+  margin-bottom: 0.5rem;
+}
+
+.editing .clear {
+  color: var(--muted);
 }
 
 .editing legend {
@@ -284,13 +298,18 @@ main.editing {
   min-height: 0;
 }
 
+.editing .guidance .file-note:empty {
+  display: none;
+}
+
 @media (max-width: 760px) {
   #root:has(.editing) header {
-    padding: 0.75rem 0;
+    padding: 0.5rem 0;
   }
 
   main.editing {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
     gap: 0.75rem;
     padding: 0.5rem 0 1rem;
   }
@@ -306,21 +325,18 @@ main.editing {
   .prompt p {
     font-size: 1rem;
     margin-top: 0.25rem;
+    line-height: 1.35;
   }
 
   .workspace {
     grid-area: auto;
   }
 
-  @media (max-width: 414px) {
-    .prompt p {
-      min-height: 3em;
-    }
-  }
-
   .mat {
     --board-height: clamp(12rem, 42svh, 26rem);
     min-height: 0;
+    padding: 0.5rem;
+    border-radius: 1rem;
   }
 
   .tools button {
@@ -334,11 +350,44 @@ main.editing {
 
   .progress {
     margin-bottom: 0.5rem;
+    line-height: 1.35;
+    font-size: 0.9375rem;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  .points {
+    grid-template-columns: repeat(auto-fit, minmax(min(4rem, 100%), 1fr));
+    gap: 0.375rem;
   }
 
   .points button {
-    font-size: 0.9375rem;
-    padding: 0.375rem;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    font-size: 0.875rem;
+    padding: 0.375rem 0;
+    gap: 0.125rem;
+  }
+
+  .editing .guidance:has(> details) {
+    margin-top: -0.75rem;
+  }
+
+  @media (max-height: 700px) {
+    .workspace:has(.board) .mat {
+      --board-height: clamp(12rem, 37svh, 26rem);
+    }
+  }
+}
+
+@media (max-width: 360px) {
+  .points button {
+    font-size: 0.8125rem;
+  }
+
+  .tools {
     gap: 0.25rem;
+    font-size: 0.9375rem;
   }
 }

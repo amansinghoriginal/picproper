@@ -22,6 +22,10 @@ PicProper is independent of the U.S. Department of State. Check the [official ph
 
 Choose Adult, Child or Baby for photo tips, then open JPEG, still PNG or [supported HEIC/HEIF](docs/architecture.md#phone-originals-and-color) photos. One photo opens directly. For several, open any thumbnail to begin. Choose up to six photos, or twelve at 920 CSS pixels or wider. Narrowing the window keeps the whole batch.
 
+To practice without opening a file, choose **Try 3 samples**. The demo uses three [original drawings](docs/dependencies.md#practice-portraits) for the selected age group. Mark and review them yourself. The downloads are real, but illustrations aren’t application photos. **Exit demo** clears the batch before you can choose your own photos.
+
+Open **Photo tips** for photo and file guidance, or the privacy shield for details about this tab. Both work offline once the app has loaded. The GitHub link opens the project in a new tab and needs a connection.
+
 Mark the eye centers from left to right as pictured, the crown and the chin. Tap the photo or use the arrow keys and Enter. Select a point to tap again, drag it with the magnifier or nudge it with the arrow keys. Hold Shift for larger steps. Pinch or use the zoom buttons for a closer look.
 
 Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks. A failed replacement leaves the current photo and marks intact.

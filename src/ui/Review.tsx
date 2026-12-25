@@ -201,12 +201,14 @@ export function Review({
             Try again
           </button>
         )}
-        <button type="button" className="secondary" onClick={onEditPoints}>
-          Edit points
-        </button>
-        <button type="button" className="secondary" disabled={pending} onClick={onSkip}>
-          Skip photo
-        </button>
+        <div className="review-links">
+          <button type="button" className="secondary" onClick={onEditPoints}>
+            Edit points
+          </button>
+          <button type="button" className="secondary" disabled={pending} onClick={onSkip}>
+            Skip photo
+          </button>
+        </div>
         {adjust ? (
           <Measurements review={review} />
         ) : (

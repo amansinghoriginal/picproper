@@ -7,12 +7,6 @@
 }
 
 @media (min-width: 761px) and (min-height: 560px) {
-  .review-workspace {
-    position: sticky;
-    top: 1rem;
-    align-self: start;
-  }
-
   .review-workspace .mat {
     --board-height: min(63svh, calc(100svh - 15rem));
   }
@@ -77,7 +71,7 @@
 
 .review-tools {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
@@ -135,8 +129,7 @@
 }
 
 .adjustment input:focus-visible,
-.crop-viewport:focus-visible,
-.editing summary:focus-visible {
+.crop-viewport:focus-visible {
   outline: 3px solid #18223c;
   outline-offset: 2px;
 }
@@ -211,10 +204,6 @@
 }
 
 @media (max-width: 760px) {
-  .editing:has(.review-workspace) .prompt p {
-    min-height: 0;
-  }
-
   .review-tools {
     font-size: 0.9375rem;
     margin-top: 0.5rem;
@@ -222,5 +211,27 @@
 
   .adjustment {
     grid-template-columns: minmax(5rem, 24%) 44px minmax(0, 1fr) 44px;
+  }
+}
+
+@container (width < 17rem) {
+  .adjustment {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+
+  .adjustment label {
+    grid-column: 1 / -1;
+  }
+
+  .adjustment button {
+    padding-inline: 0;
+  }
+
+  .measurements dl {
+    grid-template-columns: 1fr;
+  }
+
+  .measurements dd {
+    text-align: left;
   }
 }
