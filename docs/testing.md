@@ -66,6 +66,8 @@ Require both sheet preparations to receive actual compressor results, the compre
 
 The [update rehearsal](../tests/updates.spec.ts) builds a second production bundle with a distinct script and title, switches the loopback host between builds and stops it for offline launches. Check both inventories independently during a pending update and only the activated inventory after closing both tabs. Verify a synthetic download, rollback, recovery after eviction, an interrupted body, corrupt script, failed cache write and incompatible model declaration. At both mounts damage a waiting set before activation and require the previous build to reopen offline. Separately remove the active script during an edit and require a second tab to show local recovery without requesting files or disturbing the edit. Distinguish browser checks of `sw.js` from app requests by observing explicit `update()` and worker network calls as well as host traffic. Repeat with real model assets and missing models when added. These local tests do not verify live hosting.
 
+Exercise WebKit’s `parsed` state and delayed `updatefound` separately. Expose the installer just after the check resolves and again in a separate run only after importing a photo. Only the startup case may stage assets. Also remove the fallback editor after losing a waiting release, reconnect and recover in the same window without clearing storage.
+
 ## Manual phone check
 
 Use an actual iPhone with Safari and an Android phone with Chrome. The [touch rehearsal](../tests/save.spec.ts) is not device evidence.

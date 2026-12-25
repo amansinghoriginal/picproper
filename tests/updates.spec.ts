@@ -4,7 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { build } from "vite";
 import { marker, png } from "./charts";
 import { observePrivacy } from "./observePrivacy";
-import { serveBuild } from "./offlineServer";
+import { connectionAttempts, serveBuild } from "./offlineServer";
 import { alignSquareChart } from "./printTest";
 import { inspect } from "./privacy";
 import { readPrintPng } from "./readPrintPng";
@@ -44,6 +44,84 @@ function waiting(page: Page) {
 
 async function installed(page: Page) {
   expect(await waiting(page)).toBe("installed");
+}
+
+async function removeScript(page: Page, build = current) {
+  const removed = await page.evaluate(async ({ version, script }) => {
+    const cache = await window.inspectCache(`picproper:${location.pathname}:${version}`);
+    return cache.delete(script);
+  }, build);
+  expect(removed).toBe(true);
+}
+
+for (const late of [false, true]) {
+  test(`discovery after update() resolves ${late ? "cannot start a private transfer" : "still stages at startup"}`, async ({
+    page,
+    context,
+  }) => {
+    const host = await serveBuild("/picproper/", context);
+    await context.addInitScript(observePrivacy, "");
+    await context.addInitScript(() => {
+      if (location.protocol === "about:") return;
+      new BroadcastChannel("discovery").onmessage = ({ data }) => {
+        document.documentElement.dataset.discovery =
+          data >= window.workerAudit.readyAt ? "private" : "startup";
+      };
+    });
+    const attempts = connectionAttempts(context);
+    try {
+      // Hold back the real installer and its event in A, then publish both
+      // after resolving the check, as observed in WebKit. B is unmodified.
+      host.control.worker += `
+        const reg = self.registration;
+        const update = reg.update.bind(reg);
+        const get = Object.getOwnPropertyDescriptor(ServiceWorkerRegistration.prototype, "installing").get;
+        let visible = false;
+        Object.defineProperty(reg, "installing", {get() { return visible ? get.call(reg) : null; }});
+        const found = new Promise(resolve => reg.addEventListener("updatefound", event => {
+          if (visible || !reg.active) return;
+          event.stopImmediatePropagation();
+          resolve();
+        }));
+        reg.update = async () => {
+          if (!get.call(reg)) {
+            update().catch(() => {});
+            await found;
+          }
+          const publish = () => {
+            visible = true;
+            reg.dispatchEvent(new Event("updatefound"));
+            new BroadcastChannel("discovery").postMessage(Date.now());
+          };
+          if (${late}) self.addEventListener("message", event => {
+            if (event.data === "publish") publish();
+          });
+          else setTimeout(publish, 50);
+        };
+      `;
+      await open(page, host.url);
+      host.publish(next);
+      const traffic = () => host.control.requests - host.control.scriptChecks;
+      const before = traffic();
+      await open(page, host.url);
+      if (!late) await installed(page);
+      const during = traffic();
+      await page.locator("input[type=file]").setInputFiles(png());
+      await expect(page.getByRole("button", { name: "Place left eye" })).toBeFocused();
+      if (late)
+        await page.evaluate(() => navigator.serviceWorker.controller?.postMessage("publish"));
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-discovery",
+        late ? "private" : "startup",
+      );
+      expect(traffic()).toBe(during);
+      if (late) expect(during).toBe(before);
+      expect(await inspect(page, host.url, late ? [current] : [current, next])).toEqual([]);
+      expect(attempts).toEqual([]);
+    } finally {
+      await host.stop();
+    }
+  });
 }
 
 test("a complete update waits for all tabs and rollback uses the same path", async ({
@@ -248,10 +326,7 @@ for (const base of ["/", "/picproper/"]) {
   }) => {
     const host = await serveBuild(base, context);
     await context.addInitScript(observePrivacy, "");
-    const attempts: string[] = [];
-    context.on("console", (message) => {
-      if (message.text() === "Connection attempt") attempts.push(message.text());
-    });
+    const attempts = connectionAttempts(context);
     try {
       await open(page, host.url);
       host.publish(next);
@@ -262,11 +337,7 @@ for (const base of ["/", "/picproper/"]) {
       await page.locator("input[type=file]").setInputFiles(png());
       await page.getByRole("button", { name: "Place left eye" }).press("Enter");
       await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
-      const removed = await page.evaluate(async ({ version, script }) => {
-        const cache = await window.inspectCache(`picproper:${location.pathname}:${version}`);
-        return cache.delete(script);
-      }, current);
-      expect(removed).toBe(true);
+      await removeScript(page);
       const other = await context.newPage();
       await other.goto(host.url);
       await expect(other.getByText(/close other PicProper tabs/)).toBeVisible();
@@ -295,11 +366,7 @@ test("an evicted editor can recover when the host no longer serves its build", a
   await context.addInitScript(observePrivacy, "");
   try {
     await open(page, host.url);
-    const removed = await page.evaluate(async ({ version, script }) => {
-      const cache = await window.inspectCache(`picproper:/:${version}`);
-      return cache.delete(script);
-    }, current);
-    expect(removed).toBe(true);
+    await removeScript(page);
     host.publish(next);
     await page.reload();
     await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
@@ -311,6 +378,50 @@ test("an evicted editor can recover when the host no longer serves its build", a
     const offline = await context.newPage();
     await open(offline, host.url, next);
     expect(await inspect(offline, host.url, [next])).toEqual([]);
+  } finally {
+    await host.stop();
+  }
+});
+
+test("a damaged fallback can recover online in the same window after a private edit", async ({
+  page,
+  context,
+}) => {
+  const host = await serveBuild("/", context);
+  await context.addInitScript(observePrivacy, "");
+  const attempts = connectionAttempts(context);
+  try {
+    await open(page, host.url);
+    host.publish(next);
+    await open(page, host.url);
+    await installed(page);
+    await removeScript(page, next);
+    await host.stop();
+    await page.close();
+    const fallback = await context.newPage();
+    await open(fallback, host.url);
+    expect(await inspect(fallback, host.url)).toEqual([]);
+    await fallback.locator("input[type=file]").setInputFiles(png());
+    await fallback.getByRole("button", { name: "Place left eye" }).press("Enter");
+    await removeScript(fallback, current);
+    await host.start();
+    const traffic = () => host.control.requests - host.control.scriptChecks;
+    const before = traffic();
+    const other = await context.newPage();
+    await other.goto(host.url);
+    await expect(other.getByText(/close other PicProper tabs/)).toBeVisible();
+    await expect(fallback.getByRole("button", { name: "Undo" })).toBeEnabled();
+    expect(traffic()).toBe(before);
+    expect(attempts).toEqual([]);
+    await other.close();
+
+    await fallback.reload();
+    await expect(fallback.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+    await expect(fallback).toHaveTitle("Release B");
+    await expect(fallback.locator("dialog [aria-live]")).toContainText("Ready to reopen offline");
+    expect(await inspect(fallback, host.url, [next])).toEqual([]);
+    await host.stop();
+    await open(fallback, host.url, next);
   } finally {
     await host.stop();
   }

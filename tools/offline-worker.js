@@ -189,12 +189,20 @@ async function checkForUpdate(deadline) {
     await new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer);
+        timer = undefined;
         registration.removeEventListener("updatefound", done);
         resolve();
       };
-      const timer = setTimeout(done, remaining);
+      let timer = setTimeout(done, remaining);
       registration.addEventListener("updatefound", done);
-      registration.update().then(done, done);
+      registration.update().then(() => {
+        if (timer === undefined) return;
+        if (registration.installing) return done();
+        // WebKit can resolve update() just before publishing the installer.
+        // Keep listening briefly without another check or a longer deadline.
+        clearTimeout(timer);
+        timer = setTimeout(done, Math.min(250, deadline - Date.now()));
+      }, done);
     });
   }
   const candidate = registration.installing;
@@ -316,7 +324,14 @@ async function recover(file, document, editor, id) {
   try {
     if (await anotherWindow(id)) throw new Error("Another editor is open");
     const controller = new AbortController();
-    if (document) return await download(file, controller);
+    if (document) {
+      // A previous release is cache-only. If its editor was also lost, a
+      // sole window can start over from the controlling worker's own build.
+      const html = target.assets.find((entry) => entry.url === documentUrl);
+      const response = await download(html, controller);
+      selected = target;
+      return response;
+    }
     // A stalled subresource can hold up page load before preparation starts.
     // Consume the body under the same deadline as the headers.
     const timeout = setTimeout(() => controller.abort(), editor.includes(file) ? 3000 : 1000);
