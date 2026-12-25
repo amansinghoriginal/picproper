@@ -24,6 +24,26 @@ PREFIX = "PP21 inventory "
 KIT = ROOT / "review-source.zip"
 TOOLS = Path("tools/models")
 
+# These are loader-generation inputs, not CMake compiler dependencies.
+LOADER_INPUTS = {
+    "src/struct_info_generated.json": "4eecc077ac5d92400c25bdf0540013721f8cbc2972ac1470a943f4376c8ff829",
+    "src/struct_info.json": "ba8f2fe506a9d15b03dcccdb0d10b8f22995b23fdc122e731daafc0e803d8bf6",
+    "src/struct_info_internal.json": "1b1b1284d6bc0935324b3dca1a0da6f866fcf9435cc1062ea4405976558fde93",
+    "src/struct_info_cxx.json": "3644848a7556f84586be91aaed1493507f223bc4ea5efc0609b91e0d5175e118",
+    "tools/gen_struct_info.py": "422b80ec468242cf49baa0aab9d9e668cf115a2dada9235d5bb98af3d8a38c10",
+    "src/modules.mjs": "96f48b8b7244a6925d45e9f1f37c287a242ff694a7038bd49419ba5f04c8a9dd",
+    "src/lib/libwasi.js": "21400824c7535b1be5392c01775f0910b319e279220ec24313459dcc8a7b251e",
+    "system/lib/wasmfs/file.h": "4a64829af28afda2b60a0d6fdabf86ec45e135240cc7bc6842df6d43c8ea22b7",
+    "system/include/SDL/COPYING": "c0340bf02391530fb13cf4170c31253ecd09868fa483553652699584eb4db6ae",
+}
+SDK_HEADERS = {
+    "system/include/emscripten/heap.h": "f05b7ccdc26b05ff791215af67abef321820d9082119c3aa67ca3d93105d88b1",
+    "system/include/emscripten/proxying.h": "9d919e549cc194584cc55bfcd04b1cbc9f18264e5a42bb4987b62c9205fc7689",
+    "system/include/emscripten/stack.h": "2cfb9fdbe732d8759c70a681ef0d206db3166baf26b709f0f1ad728822fb15ff",
+    "system/include/wasi/api.h": "ed9dd6b6c20a48aab7c4d2b3eb9e2444543c49d22ae625da80532427caae964b",
+    "system/include/wasi/wasi-helpers.h": "3cfdc700ba4d1db6b0d5c31461d6aa3efe2a67de8e0af3de112b9ead600e96bb",
+}
+
 
 def verify_lists(lists):
     if lists.keys() != PINS.keys():
@@ -49,6 +69,38 @@ def read_log(lines):
             lists[name].extend(json.loads(chunk))
     verify_lists(lists)
     return lists
+
+
+def loader_files(em):
+    roots = (
+        "system/include", "system/lib/pthread", "system/lib/wasmfs", "system/lib/libcxxabi/src",
+        "system/lib/libc/musl/include", "system/lib/libc/musl/src/internal",
+        "system/lib/libc/musl/arch/emscripten", "system/lib/libc/musl/arch/generic",
+    )
+    paths = set()
+    for name, digest in LOADER_INPUTS.items():
+        path = em / name
+        data = checked(name, path.read_bytes(), digest)
+        paths.add(path)
+        # The three pinned specifications permit comments. Keep both variants
+        # when the SDK provides generic and target-specific declarations.
+        if name.endswith(".json") and name != "src/struct_info_generated.json":
+            for header in re.findall(r'"file"\s*:\s*"([^"]+)"', data.decode()):
+                matches = [em / root / header for root in roots if (em / root / header).is_file()]
+                if not matches:
+                    raise ValueError(f"Missing ABI declaration: {header}")
+                paths.update(matches)
+    return paths
+
+
+def sdk_headers(em):
+    include = em / "system/include"
+    paths = set(include.glob("*.h"))
+    for tree in ("emscripten", "compat", "wasi"):
+        paths.update((include / tree).rglob("*.h"))
+    for name, digest in SDK_HEADERS.items():
+        checked(name, (em / name).read_bytes(), digest)
+    return paths
 
 
 def native_files(lists):
@@ -80,6 +132,8 @@ def native_files(lists):
 
     # SDK libraries are built outside the application's compiler depfiles.
     em = SDK / "upstream/emscripten"
+    paths.update(loader_files(em))
+    paths.update(sdk_headers(em))
     html5, = (name for name in lists["members"] if "libhtml5.a(" in name)
     member = re.search(r"libhtml5\.a\((\w+)\.o\)$", html5)
     if not member or not (em / "system/lib/html5" / (member[1] + ".c")).is_file():
@@ -132,7 +186,53 @@ def member_sources(members, paths):
         ("ambiguous", [m for m, matches in result.items() if len(matches) > 1]),
     ):
         print("Source path candidates:", status, len(names), names)
-    return json.dumps(result, sort_keys=True, indent=2).encode()
+    return result
+
+
+def candidate_coverage(index, names):
+    # The extraction report has no per-archive member offset. Keep every
+    # candidate, including same-target duplicate names and SDK alternatives.
+    if any(not paths for paths in index.values()):
+        raise ValueError("Unmatched source member")
+    candidates = {path for paths in index.values() for path in paths}
+    if any("native/" + path not in names for path in candidates):
+        raise ValueError("Missing candidate source")
+    return {member: paths for member, paths in index.items() if len(paths) > 1}
+
+
+def verify_collisions(aliases):
+    # The 192 collisions in run 51766537695 resolve to a conservative union
+    # of 470 source files. Do not silently discard a candidate on upgrades.
+    checked("collision inventory", json.dumps(aliases, sort_keys=True, separators=(",", ":")).encode(),
+            "0fc8f6aca9846feeef9e3be94cdad24d9cc4c8f6d412f1a24475d8732206b1e3")
+
+
+def collision_notices(aliases):
+    verify_collisions(aliases)
+    lines = []
+    for path in sorted({p for group in aliases.values() for p in group}):
+        data = (WORK / path).read_bytes()
+        if "/libc/musl/" in path:
+            notice = "musl.txt"
+        elif "/llvm-libc/" in path:
+            notice = "supplement.txt (LLVM libc)"
+        elif "/libcxx/" in path:
+            notice = "libcxx.txt"
+        elif "/emsdk/" in path:
+            notice = "emscripten.txt"
+        elif "_deps/" in path or b"The TensorFlow Authors" in data[:200]:
+            notice = "Apache-2.0.txt and supplement.txt"
+        elif b"Licensed under the MIT License" in data[:200]:
+            notice = "LICENSE"
+        else:
+            raise ValueError(f"Unreviewed source attribution: {path}")
+        lines.append(f"native/{path} -> notices/{notice}".encode())
+        if notice == "musl.txt":
+            # Preserve complete math notices, including Sun, Arm and FreeBSD.
+            for comment in re.findall(rb"/\*.*?\*/", data, re.S):
+                if b"copyright" in comment.lower():
+                    lines.append(comment)
+    return b"\n".join(lines) + b"\n"
 
 
 def sources(lists):
@@ -140,7 +240,10 @@ def sources(lists):
         yield f"inventory/{name}.txt", "\n".join(rows).encode()
     credits = set()
     paths = native_files(lists)
-    yield "inventory/member-sources.json", member_sources(lists["members"], paths)
+    index = member_sources(lists["members"], paths)
+    yield "inventory/member-sources.json", json.dumps(index, sort_keys=True, indent=2).encode()
+    aliases = candidate_coverage(index, {"native/" + p.resolve().relative_to(WORK).as_posix() for p in paths})
+    yield "notices/collisions.txt", collision_notices(aliases)
     for path in sorted(paths):
         relative = path.resolve().relative_to(WORK)
         content = path.read_bytes()
@@ -210,10 +313,22 @@ def verify_contents(path):
             raise ValueError("Source manifest membership mismatch")
         for name, digest in manifest.items():
             checked(name, archive.read(name), digest)
+        return manifest
+
+
+def verify_sdk(manifest):
+    em = (SDK / "upstream/emscripten").relative_to(WORK)
+    for name, digest in (LOADER_INPUTS | SDK_HEADERS).items():
+        if manifest.get(f"native/{em}/{name}") != digest:
+            raise ValueError(f"Missing or changed SDK input: {name}")
 
 
 def verify(path):
-    verify_contents(path)
+    manifest = verify_contents(path)
+    verify_sdk(manifest)
+    with ZipFile(path) as archive:
+        index = json.loads(archive.read("inventory/member-sources.json"))
+        verify_collisions(candidate_coverage(index, manifest))
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
