@@ -1,18 +1,27 @@
+import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { tabTo } from "./accessibility";
 import { png } from "./charts";
+import { alignSquareChart, stallDecode } from "./printTest";
+import { subpath } from "./privacy";
+import { readPrintPng } from "./readPrintPng";
 
 test.use({ hasTouch: true });
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const tile = (page: Page) => page.getByRole("img", { name: /Square crop/ }).locator("canvas");
+const draft = (page: Page) => page.getByRole("img", { name: /Editing preview/ }).locator("canvas");
 const decision = (page: Page) => page.getByRole("button", { name: /^Use / });
 
-async function align(page: Page, { size = 1600, eyes = 0.45, crown = 0.2, chin = 0.7 } = {}) {
-  await page.goto("http://127.0.0.1:4174/picproper/");
+async function open(page: Page) {
+  await page.goto(subpath);
   await expect(button(page, "Choose a photo")).toBeEnabled();
   await page.context().setOffline(true);
+}
+
+async function align(page: Page, { size = 1600, eyes = 0.45, crown = 0.2, chin = 0.7 } = {}) {
+  await open(page);
   await page.locator("input[type=file]").setInputFiles(png(1, size, size));
   const board = page.getByRole("button", { name: /^Place / });
   const box = await board.boundingBox();
@@ -26,6 +35,143 @@ async function align(page: Page, { size = 1600, eyes = 0.45, crown = 0.2, chin =
     await board.tap({ position: { x: x * box.width, y: y * box.height } });
   }
 }
+
+async function editing(page: Page, ...points: (readonly [number, number])[]) {
+  await expect(draft(page)).toBeVisible();
+  await expect(tile(page)).toHaveCount(0);
+  await expect(decision(page)).toHaveCount(0);
+  await expect(button(page, "Preview print sheet")).toHaveCount(0);
+  return draft(page).evaluate((canvas: HTMLCanvasElement, points) => {
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No editing preview");
+    return points.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data]);
+  }, points);
+}
+
+const gap = [0, 0, 0, 0];
+const red = [255, 0, 0, 255];
+const green = [0, 255, 0, 255];
+
+test("edge-to-edge phone crop stays live through nudges and reversals; only original pixels print", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
+  await alignSquareChart(page);
+  await button(page, "Use this photo").tap();
+  await button(page, "Back to review").tap();
+  await button(page, "Adjust framing").tap();
+  for (const [edit, reverse, exposed] of [
+    ["Move right", "Move left", [1, 100]],
+    ["Move down", "Move up", [100, 1]],
+    ["Zoom out", "Zoom in", [598, 100]],
+    ["Rotate right", "Rotate left", [599, 0]],
+  ] as const) {
+    await button(page, edit).tap();
+    await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
+    expect(await editing(page, exposed, [100, 100], [500, 100])).toEqual([gap, red, green]);
+    await expect(draft(page)).toHaveCSS("background-image", /repeating-linear-gradient/);
+    await button(page, reverse).tap();
+    await expect(button(page, "Use this photo")).toBeEnabled();
+    await expect(draft(page)).toHaveCount(0);
+  }
+  await button(page, "Move left").tap();
+  const gate = await stallDecode(page);
+  await button(page, "Reset framing").tap();
+  await expect(page.getByText("Preparing crop…")).toBeVisible();
+  expect(await editing(page, [0, 0], [599, 0])).toEqual([red, green]);
+  // Deliberately damage the draft while the print render is blocked.
+  await draft(page).evaluate((canvas: HTMLCanvasElement) => {
+    canvas.getContext("2d")?.fillRect(0, 0, 600, 600);
+  });
+  await gate.evaluate((probe) => probe.release());
+  await button(page, "Use this photo").tap();
+  await page.getByRole("radio", { name: "Individual" }).check();
+  const download = page.waitForEvent("download");
+  await button(page, "Save PNG").tap();
+  const rgb = readPrintPng(await readFile(await (await download).path()), 600, 600);
+  const block = (color: string) => Buffer.alloc(900, Buffer.from(color, "hex"));
+  const top = Buffer.concat([block("ff0000"), block("00ff00")]);
+  const bottom = Buffer.concat([block("0000ff"), block("ffff00")]);
+  const expected = Buffer.concat([Buffer.alloc(300 * 1800, top), Buffer.alloc(300 * 1800, bottom)]);
+  expect(rgb.equals(expected)).toBe(true);
+});
+
+test("roomy crop follows the position slider while an obsolete original is decoding", async ({
+  page,
+}) => {
+  await align(page, { size: 800, eyes: 0.425, crown: 0.2, chin: 0.65 });
+  await button(page, "Confirm four points").click();
+  await expect(tile(page)).toBeVisible();
+  await button(page, "Adjust framing").click();
+  const gate = await stallDecode(page);
+  await button(page, "Move right").click();
+  await expect.poll(() => gate.evaluate((probe) => probe.width())).toBe(800);
+  await expect(page.getByText("Preparing crop…")).toBeVisible();
+  expect(await editing(page, [0, 100], [599, 100])).toEqual([red, green]);
+  const horizontal = page.getByRole("slider", { name: "Horizontal" });
+  await horizontal.press("End");
+  expect(await editing(page, [0, 100], [350, 100])).toEqual([gap, red]);
+  await horizontal.press("Home");
+  await gate.evaluate((probe) => probe.release());
+  await expect.poll(() => gate.evaluate((probe) => probe.width())).toBe(0);
+  expect(await editing(page, [250, 100], [599, 100])).toEqual([green, gap]);
+  await expect(horizontal).toBeFocused();
+  await button(page, "Reset framing").click();
+  for (const edit of ["Move right", "Move down", "Zoom out", "Rotate left"]) {
+    await button(page, edit).click();
+    await expect(tile(page)).toBeVisible();
+    await expect(decision(page)).toBeEnabled();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
+});
+
+test("the offline demo uses the same editing preview and reset", async ({ page }) => {
+  await open(page);
+  await button(page, "Try 3 samples").tap();
+  await button(page, "Continue with photo 1").tap();
+  await alignSquareChart(page);
+  await expect(tile(page)).toBeVisible();
+  await button(page, "Adjust framing").tap();
+  await button(page, "Move right").tap();
+  const [edge, center] = await editing(page, [1, 300], [300, 300]);
+  expect(edge).toEqual(gap);
+  expect(center?.[3]).toBe(255);
+  await button(page, "Reset framing").tap();
+  await expect(button(page, "Use this photo")).toBeEnabled();
+});
+
+test("transparent source pixels remain visible as gaps and block even a warning override", async ({
+  page,
+}) => {
+  await open(page);
+  const bytes = await page.evaluate(async () => {
+    const source = new OffscreenCanvas(600, 600);
+    const context = source.getContext("2d");
+    if (!context) throw new Error("Missing canvas");
+    context.fillStyle = "red";
+    context.fillRect(0, 0, 600, 600);
+    context.clearRect(0, 0, 12, 12);
+    return [...new Uint8Array(await (await source.convertToBlob()).arrayBuffer())];
+  });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "chart.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(bytes),
+  });
+  await alignSquareChart(page);
+  await expect(page.getByRole("alert")).toContainText("transparent");
+  expect(await editing(page, [1, 1], [300, 300])).toEqual([gap, red]);
+  await button(page, "Adjust framing").click();
+  const zoom = page.getByRole("slider", { name: "Zoom" });
+  await zoom.press("ArrowRight");
+  await expect(page.getByRole("alert")).toContainText("transparent");
+  expect(await editing(page, [1, 1], [300, 300])).toEqual([gap, red]);
+  for (let i = 0; i < 5; i++) await zoom.press("ArrowRight");
+  await expect(button(page, "Use anyway")).toBeEnabled();
+  await expect(tile(page)).toBeVisible();
+});
 
 test("review shows original pixels, optional checks and an accessible 100% view", async ({
   page,
@@ -111,11 +257,10 @@ test("eye height is only a tip; framing changes revoke selection and cannot leav
   const zoom = page.getByRole("slider", { name: /Zoom/ });
   await zoom.press("Home");
   await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
-  await expect(tile(page)).toHaveCount(0);
-  await expect(decision(page)).toHaveCount(0);
+  expect(await editing(page, [0, 0], [250, 200])).toEqual([gap, red]);
   await zoom.press("End");
   await expect(page.getByRole("alert")).toContainText("marked point is outside");
-  await expect(decision(page)).toHaveCount(0);
+  expect(await editing(page, [0, 0], [599, 0])).toEqual([red, green]);
   await button(page, "Reset framing").click();
   await expect(button(page, "Use this photo")).toBeVisible();
   await expect(page.getByText(/Crop selected/)).toHaveCount(0);

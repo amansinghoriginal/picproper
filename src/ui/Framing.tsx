@@ -12,17 +12,20 @@ function outsideBand(crop: Crop) {
   return crop.findings.some(({ code }) => code === "eye-height");
 }
 
-export function Guides({ crop }: { crop: Crop }) {
-  const { crown, chin, leftEye, rightEye } = crop.output;
+export function Guides({ review }: { review: Review }) {
+  const { crop, projection } = review;
+  const { crown, chin, leftEye, rightEye } = projection.output;
   const margin = preferences.minHeadroom * height;
   return (
     <svg className="guides" aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
-      <rect
-        className={outsideBand(crop) ? "amber" : "green"}
-        y={(1 - band.max) * height}
-        width={width}
-        height={(band.max - band.min) * height}
-      />
+      {crop.ok && (
+        <rect
+          className={outsideBand(crop) ? "amber" : "green"}
+          y={(1 - band.max) * height}
+          width={width}
+          height={(band.max - band.min) * height}
+        />
+      )}
       <path strokeDasharray="9 7" d={`M${width / 2} 0v${height} M0 ${margin}h${width}`} />
       <path d={`M0 ${crown.y}h${width} M0 ${chin.y}h${width}`} />
       <path d={`M${leftEye.x} ${leftEye.y}L${rightEye.x} ${rightEye.y}`} />

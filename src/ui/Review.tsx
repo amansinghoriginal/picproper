@@ -16,14 +16,41 @@ function problem({ crop, error }: ReviewState) {
   if (crop.findings.some(({ code }) => code === "off-crop")) {
     return "A marked point is outside the square. Move the photo or zoom out.";
   }
-  return "Check all four points or reset framing.";
+  return "Move the photo back into the square or reset framing.";
+}
+
+function EditingPreview({ photo, review }: { photo: Photo; review: ReviewState }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { preview, width, height } = photo;
+  const { forward } = review.projection;
+  useLayoutEffect(() => {
+    const context = canvas.current?.getContext("2d");
+    if (!context) return;
+    context.setTransform(forward);
+    // Expand both rounded preview dimensions to source coordinates before transforming.
+    context.drawImage(preview, 0, 0, width, height);
+    return () => {
+      context.resetTransform();
+      context.clearRect(0, 0, printTile.width, printTile.height);
+    };
+  }, [preview, width, height, forward]);
+  return (
+    <canvas
+      className="editing-preview"
+      ref={canvas}
+      width={printTile.width}
+      height={printTile.height}
+    />
+  );
 }
 
 function CropView({
+  photo,
   review,
   guides,
   inspect,
 }: {
+  photo: Photo;
   review: ReviewState;
   guides: boolean;
   inspect: boolean;
@@ -39,7 +66,7 @@ function CropView({
   }, [canvas]);
   useLayoutEffect(() => {
     const node = viewport.current;
-    if (!node || !inspect || !canvas) return;
+    if (!node || !inspect) return;
     const update = () => {
       const width = node.scrollWidth - node.clientWidth;
       const height = node.scrollHeight - node.clientHeight;
@@ -56,38 +83,35 @@ function CropView({
       observer.disconnect();
       node.removeEventListener("scroll", update);
     };
-  }, [inspect, canvas]);
-  const issue = problem(review);
+  }, [inspect]);
   return (
     <div className="mat">
       <section
         ref={viewport}
-        className={`crop-viewport${inspect && canvas ? " exact" : ""}`}
+        className={`crop-viewport${inspect ? " exact" : ""}`}
         aria-label={inspect ? "100% inspection, scroll to see the edges" : "Crop preview"}
-        tabIndex={inspect && canvas ? 0 : undefined}
+        tabIndex={inspect ? 0 : undefined}
       >
-        {canvas ? (
-          <div className="crop-frame" style={inspect ? { width: printTile.width } : undefined}>
+        <div className="crop-frame" style={inspect ? { width: printTile.width } : undefined}>
+          {canvas ? (
             <div
               ref={holder}
               role="img"
               aria-label={`Square crop, ${printTile.width} by ${printTile.height} pixels`}
             />
-            {guides && review.crop.ok && <Guides crop={review.crop} />}
-          </div>
-        ) : (
-          <div className="crop-placeholder">
-            {issue ? (
-              <p role="alert">
-                <strong>Error:</strong> {issue}
-              </p>
-            ) : (
-              <p role="status">Preparing crop…</p>
-            )}
-          </div>
-        )}
+          ) : (
+            <div
+              role="img"
+              aria-label="Editing preview, not ready to print"
+              aria-describedby="crop-feedback"
+            >
+              <EditingPreview photo={photo} review={review} />
+            </div>
+          )}
+          {guides && <Guides review={review} />}
+        </div>
       </section>
-      {inspect && canvas && pan && (
+      {inspect && pan && (
         <Pan
           {...pan}
           onPan={(dx, dy) => {
@@ -124,6 +148,7 @@ export function Review({
   const [adjust, setAdjust] = useState(false);
   const [guides, setGuides] = useState(true);
   const { crop, pixels, checks, approval } = review;
+  const issue = problem(review);
   const warnings = reviewWarnings(review);
   const warning = warnings.length > 0;
 
@@ -141,7 +166,7 @@ export function Review({
         <p id="review-reminder">{reviewPrompts[age]}</p>
       </div>
       <div className="workspace review-workspace" ref={watchWorkspace}>
-        <CropView review={review} inspect={inspect} guides={adjust && guides} />
+        <CropView photo={photo} review={review} inspect={inspect} guides={adjust && guides} />
         <div className="review-tools">
           <button
             type="button"
@@ -159,22 +184,32 @@ export function Review({
           <p className="file-note">100% · Scroll to see the edges. This won’t change your crop.</p>
         )}
         {adjust && (
-          <>
-            <button
-              type="button"
-              className="secondary"
-              aria-pressed={guides}
-              onClick={() => setGuides(!guides)}
-            >
-              {guides ? "Hide guides" : "Show guides"}
-            </button>
-            {guides && (
-              <p className="guide-key">
-                Dashed: center and {usPassportPrint.preferences.minHeadroom * 100}% top margin.
-                Solid: crown, eyes and chin.
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={guides}
+            onClick={() => setGuides(!guides)}
+          >
+            {guides ? "Hide guides" : "Show guides"}
+          </button>
+        )}
+        {(adjust || !pixels) && (
+          <div className="crop-feedback" id="crop-feedback">
+            {issue ? (
+              <p role="alert">
+                <strong>Error:</strong> {issue}
               </p>
+            ) : !pixels ? (
+              <p role="status">Preparing crop…</p>
+            ) : (
+              guides && (
+                <p>
+                  Dashed: center and {usPassportPrint.preferences.minHeadroom * 100}% top margin.
+                  Solid: crown, eyes and chin.
+                </p>
+              )
             )}
-          </>
+          </div>
         )}
       </div>
       <div className="placement decision">

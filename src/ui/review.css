@@ -15,7 +15,6 @@
 .crop-viewport {
   width: min(100%, var(--board-height), 600px);
   aspect-ratio: 1;
-  background: white;
   box-shadow: 0 0.25rem 1.25rem #18223c24;
 }
 
@@ -33,11 +32,9 @@
   display: block;
 }
 
-.crop-placeholder {
-  display: grid;
-  place-items: center;
-  min-height: 100%;
-  text-align: center;
+.editing-preview {
+  forced-color-adjust: none;
+  background: repeating-linear-gradient(135deg, #ffc979 0 5px, #94520b 5px 10px);
 }
 
 .guides {
@@ -63,10 +60,15 @@
   fill: #ffab00;
 }
 
-.guide-key {
+.crop-feedback {
+  min-height: 2lh;
   text-align: center;
   font-size: 0.9375rem;
   text-wrap: balance;
+}
+
+.crop-feedback [role="alert"] {
+  color: #842421;
 }
 
 .review-tools {
