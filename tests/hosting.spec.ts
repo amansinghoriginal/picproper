@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { png } from "./charts";
-import { serveBuild } from "./offlineServer";
+import { checkHostedFile, serveBuild } from "./offlineServer";
 import { alignSquareChart } from "./printTest";
 import { probeCompressor } from "./privacy";
 import { current } from "./staticFiles";
@@ -23,16 +22,7 @@ async function checkFiles(url: string) {
     ["picproper-512.png", "image/png"],
     ["sw.js", "application/javascript"],
   ]);
-  for (const [path, type] of files) {
-    const response = await fetch(url + path, { redirect: "error" });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")?.split(";")[0]).toBe(type);
-    expect(response.headers.get("cache-control")).toBe("max-age=600");
-    expect(response.headers.has("content-security-policy")).toBe(false);
-    expect(response.headers.has("service-worker-allowed")).toBe(false);
-    const bytes = await readFile(`${current.dir}/${path || "index.html"}`);
-    expect(bytes.equals(new Uint8Array(await response.arrayBuffer()))).toBe(true);
-  }
+  for (const [path, type] of files) await checkHostedFile(url, current.dir, path, type);
   for (const path of ["src/main.tsx", "tests/evaluation/Adult.svg", "active-build.json"]) {
     expect((await fetch(url + path)).status).toBe(404);
   }
