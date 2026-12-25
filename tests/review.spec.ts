@@ -82,6 +82,50 @@ async function bounds(frame: Locator) {
   return box;
 }
 
+for (const [width, height] of [
+  [1440, 1080],
+  [768, 1024],
+] as const) {
+  test(`horizontal drag keeps the crop and controls anchored at ${width} × ${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await adjustSquare(page);
+    if (width === 768) await page.evaluate(() => window.scrollBy(0, 60));
+    const frame = page.locator(".crop-frame");
+    const box = await bounds(frame);
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + box.height / 2);
+    const vertical = page.getByRole("slider", { name: "Vertical" });
+    const control = await vertical.boundingBox();
+    const anchored = async () => {
+      expect(await frame.boundingBox()).toEqual(box);
+      expect(await vertical.boundingBox()).toEqual(control);
+      await expect(vertical).toHaveValue("0");
+    };
+    const gate = await stallDecode(page);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 24, y);
+    // The chart's four colors meet under the pointer, even with an uncovered edge.
+    const split = 300 + Number(await page.getByRole("slider", { name: "Horizontal" }).inputValue());
+    expect(Math.abs(((split - 300) * box.width) / 600 - 24)).toBeLessThanOrEqual(1.5);
+    expect(await editing(page, [split - 1, 299], [split, 299], [split - 1, 300])).toEqual([
+      red,
+      green,
+      [0, 0, 255, 255],
+    ]);
+    await anchored();
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    expect(await editing(page, [299, 299], [300, 299])).toEqual([red, green]);
+    await anchored();
+    await gate.evaluate((probe) => probe.release());
+    await expect(tile(page)).toBeVisible();
+    await anchored();
+  });
+}
+
 test("drag past an edge and back, checking only the release against a nudged PNG", async ({
   page,
 }) => {

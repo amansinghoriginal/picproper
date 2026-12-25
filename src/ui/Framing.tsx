@@ -55,6 +55,8 @@ export function useFramingDrag(session?: PhotoSession) {
   return useCallback(
     (frame: HTMLDivElement | null) => {
       if (!frame || !session) return;
+      const main = frame.closest("main");
+      const releaseHeight = () => main?.style.removeProperty("min-height");
       let stop: (() => void) | undefined;
       const down = (start: PointerEvent) => {
         if (stop || !start.isPrimary || start.button !== 0) return;
@@ -62,6 +64,11 @@ export function useFramingDrag(session?: PhotoSession) {
         if (!current?.review) return;
         const { framing } = current.review;
         const { pointerId } = start;
+        // Losing the measurements must not clamp a scrolled page back to the top.
+        if (main && window.scrollY > 0) {
+          main.style.minHeight = `${main.getBoundingClientRect().height}px`;
+          window.addEventListener("resize", releaseHeight, { once: true });
+        }
         const box = frame.getBoundingClientRect();
         frame.setPointerCapture(pointerId);
         const controller = new AbortController();
@@ -105,6 +112,8 @@ export function useFramingDrag(session?: PhotoSession) {
       frame.addEventListener("pointerdown", down);
       return () => {
         frame.removeEventListener("pointerdown", down);
+        window.removeEventListener("resize", releaseHeight);
+        releaseHeight();
         stop?.();
       };
     },
