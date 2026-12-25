@@ -22,6 +22,9 @@ export default defineConfig({
     },
   ],
   build: {
+    // Startup CSP permits local files, not data URLs. Keep that true regardless
+    // of whether Vite processes the favicon or its matching UI import first.
+    assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
     license: { fileName: "THIRD-PARTY-NOTICES.md" },
   },

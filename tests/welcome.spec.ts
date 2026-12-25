@@ -45,6 +45,9 @@ for (const url of [root, subpath]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(url);
     await expect(page.getByText("PicProper", { exact: true })).toBeVisible();
+    const logo = page.locator("header img");
+    await expect(logo).toHaveAttribute("src", /\/assets\/mark-[\w-]+\.svg$/);
+    await logo.evaluate((image: HTMLImageElement) => image.decode());
     await expect(
       page.getByRole("heading", { name: "Passport photos, made simple." }),
     ).toBeVisible();
