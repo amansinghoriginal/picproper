@@ -1,3 +1,6 @@
+import { orientBitmap, readOrientation } from "./orientation";
+import { checkChunkCrc, checkPngRows } from "./png";
+
 const maxBytes = 32 * 1024 * 1024;
 const previewEdge = 1280;
 
@@ -19,7 +22,7 @@ export interface PhotoSource {
   readonly bytes: Blob;
   readonly width: number;
   readonly height: number;
-  readonly lateExif?: { start: number; end: number };
+  readonly pngExif?: { start: number; end: number; orientation: number };
 }
 
 async function checkPng(data: DataView<ArrayBuffer>) {
@@ -29,37 +32,30 @@ async function checkPng(data: DataView<ArrayBuffer>) {
   const height = data.getUint32(20);
   checkSize(width, height);
   const parts: BlobPart[] = [];
-  let lateExif: PhotoSource["lateExif"];
-  for (let offset = 33; offset + 12 <= data.byteLength; ) {
+  let pngExif: PhotoSource["pngExif"];
+  for (let offset = 8; offset + 12 <= data.byteLength; ) {
     const start = offset;
     const length = data.getUint32(offset);
     const chunk = String.fromCharCode(...new Uint8Array(data.buffer, offset + 4, 4));
     offset += length + 12;
     if (offset > data.byteLength) break;
+    if ((data.getUint8(start + 4) & 0x20) === 0 || chunk === "eXIf") {
+      checkChunkCrc(data, start, offset);
+    }
     if (chunk === "acTL") {
       throw new PhotoError("Choose a still photo instead of an animated PNG.");
     }
-    if (chunk === "eXIf" && parts.length) lateExif = { start, end: offset };
+    if (chunk === "eXIf") {
+      if (pngExif) break;
+      const orientation = readOrientation(new DataView(data.buffer, start + 8, length));
+      pngExif = { start, end: offset, orientation };
+    }
     if (chunk === "IDAT" && length) {
       parts.push(new Uint8Array(data.buffer, start + 8, length));
     }
     if (chunk === "IEND" && !length && parts.length) {
-      // Some decoders return a blank bitmap for corrupt PNG data. Check the
-      // compressed stream without keeping a second full-size pixel buffer.
-      const channels = [1, 0, 3, 1, 2, 0, 4][data.getUint8(25)];
-      const depth = data.getUint8(24);
-      if (!channels || ![1, 2, 4, 8, 16].includes(depth)) break;
-      const bytes = height * (1 + Math.ceil((width * channels * depth) / 8));
-      const interlaced = data.getUint8(28) === 1;
-      const stream = new Blob(parts).stream().pipeThrough(new DecompressionStream("deflate"));
-      let size = 0;
-      for await (const block of stream) {
-        size += block.length;
-        // Adam7 can split a row into seven passes, each with padding and a filter byte.
-        if (size > bytes + (interlaced ? 14 * height : 0)) throw new PhotoError(unreadable);
-      }
-      if (size < bytes) break;
-      return { width, height, lateExif };
+      await checkPngRows(data, parts);
+      return { width, height, pngExif };
     }
   }
   throw new PhotoError(unreadable);
@@ -67,10 +63,15 @@ async function checkPng(data: DataView<ArrayBuffer>) {
 
 function checkJpeg(data: DataView) {
   let frame: { width: number; height: number } | undefined;
+  let scanned = false;
   let offset = 2;
   while (offset < data.byteLength && data.getUint8(offset) === 0xff) {
     while (data.getUint8(offset) === 0xff) offset++;
     const marker = data.getUint8(offset++);
+    if (marker === 0xd9) {
+      if (frame && scanned && offset === data.byteLength) return frame;
+      break;
+    }
     const length = data.getUint16(offset);
     if (length < 2 || offset + length > data.byteLength) break;
     // Check the frame before letting the native decoder allocate a pixel buffer.
@@ -80,8 +81,23 @@ function checkJpeg(data: DataView) {
     }
     offset += length;
     if (marker === 0xda) {
-      if (frame && data.getUint16(data.byteLength - 2) === 0xffd9) return frame;
-      break;
+      if (!frame || length < 8 || length !== 6 + 2 * data.getUint8(offset - length + 2)) break;
+      // Each progressive or baseline scan must contain entropy data. A stuffed
+      // FF represents a pixel-data byte; restart markers alone aren't data.
+      let pixels = false;
+      while (offset < data.byteLength) {
+        if (data.getUint8(offset) !== 0xff) {
+          pixels = true;
+          offset++;
+          continue;
+        }
+        const code = data.getUint8(offset + 1);
+        if (code === 0) pixels = true;
+        else if (code < 0xd0 || code > 0xd7) break;
+        offset += 2;
+      }
+      if (!pixels) break;
+      scanned = true;
     }
   }
   throw new PhotoError(unreadable);
@@ -105,25 +121,22 @@ export async function readPhoto(file: Blob): Promise<PhotoSource> {
   }
 }
 
-export async function decodePhoto({ bytes, width, height, lateExif }: PhotoSource) {
+export async function decodePhoto({ bytes, width, height, pngExif }: PhotoSource) {
   try {
-    // Browsers ignore PNG orientation after the pixel data. Present that chunk
-    // just after IHDR to the decoder without changing the stored original.
+    // PNG eXIf support varies by engine. Omit it only from the decoder input,
+    // then apply the tag once regardless of native orientation behavior.
     let source = bytes;
-    if (lateExif) {
-      const { start, end } = lateExif;
-      source = new Blob(
-        [bytes.slice(0, 33), bytes.slice(start, end), bytes.slice(33, start), bytes.slice(end)],
-        { type: bytes.type },
-      );
+    if (pngExif) {
+      const { start, end } = pngExif;
+      source = new Blob([bytes.slice(0, start), bytes.slice(end)], { type: bytes.type });
     }
-    // Let the same decoder apply EXIF exactly once for both preview and full-size use.
     const image = await createImageBitmap(source, { imageOrientation: "from-image" });
     if (
       (image.width === width && image.height === height) ||
-      (image.width === height && image.height === width)
-    )
-      return image;
+      (bytes.type === "image/jpeg" && image.width === height && image.height === width)
+    ) {
+      return pngExif ? orientBitmap(image, pngExif.orientation) : image;
+    }
     image.close();
     throw new PhotoError(unreadable);
   } catch {

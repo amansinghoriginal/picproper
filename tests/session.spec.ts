@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
 import type { PhotoSession } from "../src/session/PhotoSession";
-import { png } from "./charts";
+import { malformedCharts, png } from "./charts";
 
 declare global {
   interface Window {
@@ -76,6 +76,60 @@ test("full-size reads are upright, fresh, scoped to a revision and released", as
     released: [0, 0],
     reused: false,
   });
+});
+
+test("malformed replacements leave the edited revision and its original intact", async ({
+  page,
+}) => {
+  const bad = await malformedCharts(page);
+  for (const [name, bytes] of Object.entries(bad)) {
+    const outcome = await page.evaluate(
+      async ({ valid, invalid }) => {
+        const session = new window.sessionModule.PhotoSession();
+        await session.select(new Blob([new Uint8Array(valid)]));
+        session.edit("Child");
+        const current = session.snapshot().photo;
+        if (!current) throw new Error("No starting photo");
+        await session.select(new Blob([new Uint8Array(invalid)]));
+        const { error, photo } = session.snapshot();
+        return {
+          recovery: error?.includes("fresh copy"),
+          preserved: current === photo && session.isCurrent(current),
+          width: await session.withOriginal(current, (image) => image.width),
+        };
+      },
+      { valid: [...png(6).buffer], invalid: [...bytes] },
+    );
+    expect.soft(outcome, name).toEqual({ recovery: true, preserved: true, width: 64 });
+  }
+});
+
+test("full-size PNG orientation does not rely on native EXIF support", async ({ page }) => {
+  const result = await page.evaluate(
+    async (bytes) => {
+      const session = new window.sessionModule.PhotoSession();
+      const decode = window.createImageBitmap.bind(window);
+      window.createImageBitmap = (async (image: Blob, options: ImageBitmapOptions) => {
+        // Emulate a decoder that ignores the synthetic chart's EXIF chunk.
+        if (image instanceof Blob && (await image.slice(37, 41).text()) === "eXIf") {
+          const raw = new Blob([image.slice(0, 33), image.slice(71)], { type: image.type });
+          return decode(raw, options);
+        }
+        return decode(image, options);
+      }) as typeof createImageBitmap;
+      await session.select(new Blob([new Uint8Array(bytes)]));
+      const photo = session.snapshot().photo;
+      if (!photo) throw new Error("No starting photo");
+      const full = await session.withOriginal(photo, (image) => {
+        const context = document.createElement("canvas").getContext("2d");
+        context?.drawImage(image, 0, 0);
+        return [image.width, image.height, ...(context?.getImageData(2, 2, 1, 1).data ?? [])];
+      });
+      return { preview: [photo.preview.width, photo.preview.height], full };
+    },
+    [...png(6).buffer],
+  );
+  expect(result).toEqual({ preview: [64, 96], full: [64, 96, 0, 0, 255, 255] });
 });
 
 test("an interrupted decode cannot replace a newer photo or revive a reset session", async ({

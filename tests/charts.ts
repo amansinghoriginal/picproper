@@ -1,4 +1,4 @@
-import { crc32, deflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 
 export const marker = "synthetic-private-tag";
@@ -14,35 +14,18 @@ function chunk(name: string, data: Buffer) {
   return Buffer.concat([uint32(data.length), body, uint32(crc32(body))]);
 }
 
-function orientationTag(orientation: number) {
-  return Buffer.from([
-    73,
-    73,
-    42,
-    0,
-    8,
-    0,
-    0,
-    0,
-    1,
-    0,
-    18,
-    1,
-    3,
-    0,
-    1,
-    0,
-    0,
-    0,
-    orientation,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-  ]);
+function orientationTag(orientation: number, little = true) {
+  const bytes = Buffer.alloc(26);
+  const tiff = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  tiff.setUint16(0, little ? 0x4949 : 0x4d4d);
+  tiff.setUint16(2, 42, little);
+  tiff.setUint32(4, 8, little);
+  tiff.setUint16(8, 1, little);
+  tiff.setUint16(10, 0x0112, little);
+  tiff.setUint16(12, 3, little);
+  tiff.setUint32(14, 1, little);
+  tiff.setUint16(18, orientation, little);
+  return bytes;
 }
 
 export function png(orientation = 1, width = 96, height = 64, corrupt = false, lateExif = false) {
@@ -69,7 +52,7 @@ export function png(orientation = 1, width = 96, height = 64, corrupt = false, l
       ...(lateExif ? [] : [chunk("eXIf", orientationTag(orientation))]),
       chunk("tEXt", Buffer.from(`Comment\0${marker}`)),
       chunk("IDAT", pixels),
-      ...(lateExif ? [chunk("eXIf", orientationTag(orientation))] : []),
+      ...(lateExif ? [chunk("eXIf", orientationTag(orientation, false))] : []),
       chunk("IEND", Buffer.alloc(0)),
     ]),
   };
@@ -105,4 +88,38 @@ export async function jpegChart(page: Page) {
       bytes.subarray(2),
     ]),
   });
+}
+
+export function interlacedPng(lastFilter = 0) {
+  // A 3 × 3 grayscale Adam7 chart has six nonempty rows across five passes.
+  const rows = Buffer.of(0, 40, 0, 80, 0, 120, 160, 0, 100, 0, 140, lastFilter, 200, 220, 240);
+  return Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk("IHDR", Buffer.concat([uint32(3), uint32(3), Buffer.of(8, 0, 0, 0, 1)])),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+export async function malformedCharts(page: Page) {
+  const jpeg = (await jpegChart(page))(1).buffer;
+  const scan = jpeg.indexOf(Buffer.of(0xff, 0xda)) + 2;
+  const emptyScan = Buffer.concat([
+    jpeg.subarray(0, scan + jpeg.readUInt16BE(scan)),
+    Buffer.of(0xff, 0xd9),
+  ]);
+
+  const bytes = png().buffer;
+  const idat = bytes.indexOf("IDAT") - 4;
+  const end = idat + 12 + bytes.readUInt32BE(idat);
+  const badCrc = Buffer.from(bytes);
+  badCrc.writeUInt8(badCrc.readUInt8(end - 1) ^ 1, end - 1);
+  const rows = inflateSync(bytes.subarray(idat + 8, end - 4));
+  rows[0] = 5;
+  const badFilter = Buffer.concat([
+    bytes.subarray(0, idat),
+    chunk("IDAT", deflateSync(rows)),
+    bytes.subarray(end),
+  ]);
+  return { emptyScan, badCrc, badFilter, badInterlacedFilter: interlacedPng(5) };
 }

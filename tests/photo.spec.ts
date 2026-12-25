@@ -1,6 +1,6 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { jpegChart, marker, png } from "./charts";
+import { interlacedPng, jpegChart, marker, png } from "./charts";
 
 const root = "http://127.0.0.1:4173/";
 
@@ -80,11 +80,11 @@ test("failed or cancelled replacement preserves the photo, then reset releases i
   await page.getByRole("radio", { name: "Baby" }).check();
   const choose = page.getByRole("button", { name: "Choose a photo" });
   await expect(choose).toBeEnabled();
+  const chooser = page.waitForEvent("filechooser");
   await choose.focus();
-  const [dialog] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    page.keyboard.press("Enter"),
-  ]);
+  await expect(choose).toBeFocused();
+  await choose.press("Enter");
+  const dialog = await chooser;
   expect(dialog.isMultiple()).toBe(false);
   const file = png(6, 2560, 1600);
   await dialog.setFiles({ ...file, mimeType: "application/octet-stream", name: "chart" });
@@ -128,6 +128,8 @@ test("failed or cancelled replacement preserves the photo, then reset releases i
   await expect(choose).toBeFocused();
   await input.setInputFiles(file);
   await expect(page.getByText("Photo ready")).toBeVisible();
+  await input.setInputFiles({ ...file, buffer: interlacedPng() });
+  await expect(page.locator("canvas")).toHaveAttribute("width", "3");
   await page.reload();
   await expect(choose).toBeEnabled();
   await expect(page.locator("canvas")).toHaveCount(0);

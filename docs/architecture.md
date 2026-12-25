@@ -18,7 +18,9 @@ Bind suggestions, previews and approvals to the photo and edit revision. Ignore 
 
 ## Single-photo session
 
-The current [importer](../src/core/photo.ts) checks JPEG and still PNG bytes and dimensions before decoding. The [import limits](../README.md#run-locally) bound memory while accommodating common phone images. PNG streams get a bounded decompression check because some browsers accept corrupt image data as a blank bitmap. Keep the original encoded bytes in memory without the filename. Use `createImageBitmap` with `from-image` for both preview and full-size reads; present any trailing PNG EXIF chunk before the pixel data so browsers honor it. Do not apply another orientation transform.
+The [importer](../src/core/photo.ts) checks JPEG and still PNG bytes and dimensions before decoding. The [import limits](../README.md#run-locally) bound memory while accommodating common phone images. Some browsers return blank pixels on corrupt input, so reject empty JPEG scans and [check PNG](../src/core/png.ts) critical checksums, decompressed row lengths and filters, including interlaced passes.
+
+Keep the original encoded bytes in memory without the filename. The same decode path provides upright preview and full-size reads. JPEG uses `createImageBitmap` with `from-image`. PNG orientation support varies across browsers, so read the primary EXIF orientation, omit that chunk only from the temporary decoder input and [apply the pixel transform](../src/core/orientation.ts) once. Do not apply another orientation transform.
 
 Use [PhotoSession](../src/session/PhotoSession.ts) for one selection at a time. `snapshot().photo` contains a session-local `id`, `revision`, upright source `width` and `height` and a borrowed preview canvas (long edge at most 1,280 pixels). Map each axis independently to account for rounding. Call `edit()` for a change to marks or framing, `edit(age)` to change guidance and neither for inspection zoom. Keep the original revision with asynchronous work and check `isCurrent(version)` before applying it.
 
