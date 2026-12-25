@@ -10,5 +10,6 @@ Use the [product flow](docs/product.md), [architecture and privacy](docs/archite
 - Justify each dependency, including build tools. Review additions and upgrades before merging. Check transitive dependencies, model licenses, GPLv3 compatibility and network behavior.
 - Never bypass export integrity checks. When changing a rule, update its source, documentation and boundary tests together.
 - Test the affected behavior. State what was not verified. Add build and test commands here only once they exist.
+- Use GitHub's native **Blocked by** relationship for each direct issue prerequisite, not just links in the description. Verify the relationships after creation. Check open blockers, existing claims and linked pull requests before starting work.
 - Keep changes focused and prose concise. Do not hard-wrap Markdown paragraphs. No commit trailers. Omit tool attribution from commits, documentation and pull request descriptions.
 - Follow the [contribution workflow](README.md#contributing). Present the branch, commit message and any pull request title and body first. Get explicit approval before pushing, opening a pull request, publishing or deploying. Approval to merge is not approval to release.
