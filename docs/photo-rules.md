@@ -29,6 +29,8 @@ Warn outside the official head-size range. Additional app thresholds: under 5% h
 
 Warn about extra faces, facial blur, exposure, shadows or background only when reliable and pronounced in the final crop. Background blur alone does not mean the face is soft. Leave expression, obstructions and likeness to human review.
 
+The [synthetic quality experiment](evaluation.md#final-crop-quality-experiment) does not justify any such warning. These checks are disabled in the app.
+
 ## Output
 
 At 300 pixels per inch, place two 600 x 600 tiles on an 1800 x 1200 sheet. Default tile origins are `(150, 300)` and `(1050, 300)` in pixels from the sheet's top left. Keep trim marks and a 300-pixel scale line outside the tiles. Offer individual tiles without guides.
