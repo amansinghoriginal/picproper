@@ -18,6 +18,7 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: python3 -B -m unittest discover -s tools/models -p test_alpha.py
+      - run: python3 -B -m unittest discover -s tools -p test_pages.py
       - run: npm ci
       - run: npm run check
       - run: npm run build
