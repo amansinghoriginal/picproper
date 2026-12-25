@@ -22,7 +22,9 @@ Bind suggestions, previews and approvals to the photo and edit revision. Ignore 
 
 Only `ok: true` provides a crop. Use `forward` directly as a canvas transform from upright source to tile and `mapPoint(inverse, point)` for the reverse direction. `output` contains the transformed marks. Measurements are in tile pixels except for clockwise `rollDegrees` and `sourceWidth` in source pixels; a positive horizontal offset is to the right. Findings use the [photo rules](photo-rules.md). Geometric coverage does not prove opacity: rendering must still check the pixels.
 
-At each rotation the [fitter](../src/core/fit.ts) solves simultaneous limits on scale and center from the four source edges and all marks. It tries level eyes first, relaxing correction toward zero in one-degree steps before giving up preferred bounds. It prioritizes the official head range, then margins and source resolution. Unsuitable framing can trigger warnings; a missing corner or mark blocks the crop.
+At each rotation the [fitter](../src/core/fit.ts) solves simultaneous limits on scale and center from the four source edges and all marks. It prioritizes the official head range, then margins and source resolution. Within each set of limits it starts with level eyes and reduces correction toward zero. When seeking full resolution it samples the first 3° of residual tilt in 1/32° steps for every age, so competing limits can fit between whole degrees. Otherwise it uses 1° steps and always tries zero correction before relaxing the limits. This is a bounded search, not a continuous optimum.
+
+Pixel comparisons allow the same billionth of a pixel for floating-point error in the fitter and findings. Measurements stay unrounded. Unsuitable framing can trigger warnings; a missing corner or mark blocks the crop.
 
 ## Adding documents
 

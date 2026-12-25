@@ -114,11 +114,15 @@ function atRotation(
 
 export function fitFrame(source: Size, marks: Marks, roll: number) {
   for (const priority of priorities) {
-    // Relax leveling by one degree at a time, always trying zero correction.
-    for (let step = 0; step <= Math.ceil(Math.abs(roll)); step++) {
-      const rotation = -Math.sign(roll) * Math.max(0, Math.abs(roll) - step);
+    // Coverage and head size can leave a narrow interval at full resolution.
+    // Bound fine sampling to the first 3° of residual roll for every age.
+    for (let residual = 0; residual < Math.abs(roll); ) {
+      const rotation = -Math.sign(roll) * (Math.abs(roll) - residual);
       const frame = atRotation(source, marks, rotation, priority);
       if (frame) return frame;
+      residual += priority.resolution && residual < preferences.maxRollDegrees.Adult ? 1 / 32 : 1;
     }
+    const unrotated = atRotation(source, marks, 0, priority);
+    if (unrotated) return unrotated;
   }
 }

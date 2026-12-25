@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type CropInput, type Frame, fitCrop, type Marks, mapPoint } from "../src/core/geometry.ts";
+import {
+  type CropInput,
+  type Frame,
+  fitCrop,
+  type Marks,
+  type Matrix,
+  mapPoint,
+} from "../src/core/geometry.ts";
 
 const source = { width: 600, height: 600 };
 const marks = {
@@ -20,6 +27,16 @@ function valid(photo: CropInput, frame?: Frame) {
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
+}
+
+function assertCovered(inverse: Matrix, sourceSize: number) {
+  for (const x of [0, 600]) {
+    for (const y of [0, 600]) {
+      const p = mapPoint(inverse, { x, y });
+      assert.ok(p.x >= -1e-8 && p.x <= sourceSize + 1e-8);
+      assert.ok(p.y >= -1e-8 && p.y <= sourceSize + 1e-8);
+    }
+  }
 }
 
 test("the same similarity transform levels tilted marks and their horizontal reflection", () => {
@@ -74,12 +91,7 @@ test("partial leveling keeps all four rotated corners covered and all marks visi
   const result = valid(photo);
   assert.ok(result.frame.rotation < 0 && result.measurements.rollDegrees > 3);
   assert.deepEqual(result.findings, [{ severity: "warning", code: "roll" }]);
-  for (const x of [0, 600]) {
-    for (const y of [0, 600]) {
-      const p = mapPoint(result.inverse, { x, y });
-      assert.ok(p.x >= -1e-8 && p.x <= 680 + 1e-8 && p.y >= -1e-8 && p.y <= 680 + 1e-8);
-    }
-  }
+  assertCovered(result.inverse, 680);
   for (const p of Object.values(result.output)) {
     assert.ok(p.x > 0 && p.x < 600 && p.y > 0 && p.y < 600);
   }
@@ -134,6 +146,26 @@ test("automatic framing can trade some head size for sufficient source width", (
   near(result.measurements.headHeight, 300);
   near(result.measurements.sourceWidth, 600);
   assert.deepEqual(result.findings, []);
+});
+
+test("a narrow subdegree fit preserves resolution between coverage and head-size limits", () => {
+  const photo = {
+    ...input,
+    source: { width: 640, height: 640 },
+    marks: {
+      leftEye: { x: 270, y: 252 },
+      rightEye: { x: 370, y: 259 },
+      crown: { x: 332, y: 106 },
+      chin: { x: 307, y: 405 },
+    },
+  };
+  const result = valid(photo);
+  assert.deepEqual(result.findings, []);
+  assert.ok(result.frame.scale <= 1);
+  assert.ok(result.measurements.sourceWidth >= 600);
+  assert.ok(result.measurements.headHeight >= 300);
+  assert.ok(result.measurements.rollDegrees > 0 && result.measurements.rollDegrees < 1);
+  assertCovered(result.inverse, 640);
 });
 
 test("manual adjustments never silently refit missing corners or off-crop marks", () => {
