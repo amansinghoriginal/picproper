@@ -1,4 +1,4 @@
-import { type CropResult, type Frame, fitCrop } from "../core/geometry";
+import { type CropResult, type Frame, fitCrop, projectFrame } from "../core/geometry";
 import { type Age, warningText } from "../profiles/usPassportPrint";
 import type { Photo, Revision } from "./PhotoSession";
 
@@ -19,6 +19,7 @@ export interface CropChecks {
 
 export interface Review {
   readonly framing: Framing;
+  readonly projection: ReturnType<typeof projectFrame>;
   readonly crop: CropResult;
   readonly checks?: CropChecks;
   readonly pixels?: { readonly tile: ImageData; readonly canvas: HTMLCanvasElement };
@@ -53,14 +54,11 @@ function adjusted(base: Frame, { horizontal, vertical, zoom, rotation }: Framing
 export function startReview(photo: Photo, age: Age, framing: Framing): Review {
   const { alignment } = photo;
   if (alignment.state !== "confirmed") throw new Error("Confirm the points first.");
-  const crop =
-    framing === automatic
-      ? alignment.crop
-      : fitCrop(
-          { source: photo, age, marks: alignment.marks },
-          adjusted(alignment.crop.frame, framing),
-        );
-  return { framing, crop };
+  const { marks, crop: fit } = alignment;
+  const frame = framing === automatic ? fit.frame : adjusted(fit.frame, framing);
+  const crop = framing === automatic ? fit : fitCrop({ source: photo, age, marks }, frame);
+  const projection = crop.ok ? crop : projectFrame(frame, marks);
+  return { framing, crop, projection };
 }
 
 export function display(tile: ImageData) {

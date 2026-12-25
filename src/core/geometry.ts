@@ -49,7 +49,8 @@ export function mapPoint(m: Matrix, p: Point): Point {
   return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
 }
 
-function matrices({ center, rotation, scale }: Frame) {
+/** Project an edit for display. Only fitCrop can establish a usable crop. */
+export function projectFrame({ center, rotation, scale }: Frame, marks: Marks) {
   const angle = (rotation * Math.PI) / 180;
   const c = Math.cos(angle);
   const s = Math.sin(angle);
@@ -69,7 +70,9 @@ function matrices({ center, rotation, scale }: Frame) {
     e: center.x - (c * width + s * height) / (2 * scale),
     f: center.y - (-s * width + c * height) / (2 * scale),
   };
-  return { forward, inverse };
+  const output = {} as Marks;
+  for (const mark of names) output[mark] = mapPoint(forward, marks[mark]);
+  return { forward, inverse, output };
 }
 
 function inside(p: Point, size: Size, tolerance = 0) {
@@ -152,7 +155,7 @@ export function fitCrop({ source, marks, age }: CropInput, adjustment?: Frame): 
     return { ok: false, findings: [{ severity: "error", code: "invalid-frame" }] };
   }
 
-  const { forward, inverse } = matrices(frame);
+  const { forward, inverse, output } = projectFrame(frame, points);
   const corners = [
     { x: 0, y: 0 },
     { x: width, y: 0 },
@@ -162,9 +165,7 @@ export function fitCrop({ source, marks, age }: CropInput, adjustment?: Frame): 
   if (corners.some((p) => !inside(mapPoint(inverse, p), source, edgeTolerance))) {
     errors.push({ severity: "error", code: "coverage" });
   }
-  const output = {} as Marks;
   for (const mark of names) {
-    output[mark] = mapPoint(forward, points[mark]);
     if (!inside(output[mark], printTile, edgeTolerance)) {
       errors.push({ severity: "error", code: "off-crop", mark });
     }
