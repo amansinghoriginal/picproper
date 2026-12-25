@@ -32,7 +32,7 @@ Choose Adult, Child or Baby for photo tips, then open JPEG, still PNG or [suppor
 
 To practice without opening a file, choose **Try 3 samples**. The demo uses three [original drawings](docs/dependencies.md#practice-portraits) for the selected age group. Mark and review them yourself. The downloads are real, but illustrations aren’t application photos. **Exit demo** clears the batch before you can choose your own photos.
 
-Open **Photo tips** for photo and file guidance, **Help** for the whole process or the privacy shield for details about this tab. **Help → About PicProper** shows the build and source. External links open separate sites and need a connection.
+Open **Photo tips** for photo and file guidance, **Help** for the whole process or the privacy shield for details about this tab. **Help → About PicProper** shows the build and source. The built editor includes the full license and notices even if offline reopening is unavailable. External links open separate sites and need a connection.
 
 The production build includes `help.html`, `privacy.html` and `about.html` alongside the editor. These pages work without JavaScript and include the full license and notices. The editor prepares them for offline reopening along with its own files. Reading a standalone page alone doesn’t install an offline copy.
 

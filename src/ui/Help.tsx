@@ -244,7 +244,7 @@ export function Privacy({ children }: { children?: ReactNode }) {
 
 export type BuildSource = { commit?: string; changed?: boolean; tag?: string };
 
-export function About({ source, children }: { source: BuildSource; children?: ReactNode }) {
+export function About({ source, children }: { source: BuildSource; children: ReactNode }) {
   const { commit, changed, tag } = source;
   return (
     <>
@@ -256,12 +256,7 @@ export function About({ source, children }: { source: BuildSource; children?: Re
         PicProper code and practice drawings: GPL-3.0-only. React, React DOM, Scheduler and the
         Rolldown loader: MIT.
       </p>
-      {children ?? (
-        <p>
-          <Link href="./about.html">Full licenses and notices</Link> (opens About in a new tab; may
-          need a connection).
-        </p>
-      )}
+      {children}
       <p>External links open in a new tab and need a connection.</p>
       <ul>
         <li>

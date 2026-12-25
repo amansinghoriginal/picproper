@@ -43,6 +43,10 @@ async function checkHelp(container: Locator) {
 
 async function checkSource(container: Locator) {
   await expect(container).toContainText("GPL-3.0-only");
+  const files = ["LICENSE", "dist/THIRD-PARTY-NOTICES.md", "dist/ROLLDOWN-NOTICE.txt"];
+  const texts = container.locator("pre");
+  expect(await texts.allTextContents()).toEqual(files.map((file) => readFileSync(file, "utf8")));
+  for (const text of await texts.all()) await expect(text).toBeVisible();
   await expect(container.getByRole("link", { name: "amantalks.com" })).toHaveAttribute(
     "href",
     "https://amantalks.com/",
@@ -93,13 +97,7 @@ test.describe("without JavaScript", () => {
           await expect(main.getByText(/file provider/)).toContainText("sync");
           await expect(main.getByText(/service worker/)).toBeVisible();
         }
-        if (name === "About") {
-          await checkSource(main);
-          const files = ["LICENSE", "dist/THIRD-PARTY-NOTICES.md", "dist/ROLLDOWN-NOTICE.txt"];
-          expect(await main.locator("pre").allTextContents()).toEqual(
-            files.map((file) => readFileSync(file, "utf8")),
-          );
-        }
+        if (name === "About") await checkSource(main);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       }
       expect(unexpected).toBe(0);
@@ -108,6 +106,40 @@ test.describe("without JavaScript", () => {
         "./",
       );
     });
+  }
+});
+
+test("an online editor keeps full notices after offline preparation fails", async ({
+  page,
+  context,
+}) => {
+  const host = await serveBuild("/picproper/");
+  try {
+    host.control.unavailable = "picproper-512.png";
+    await page.goto(host.url);
+    await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+    await expect(page.locator("dialog [aria-live]")).toContainText("Offline reopening unavailable");
+    expect(host.control.failures).toBeGreaterThan(0);
+    host.control.unavailable = "";
+    const before = host.control.requests;
+    let requests = 0;
+    context.on("request", () => requests++);
+    await page.locator("input[type=file]").setInputFiles(png());
+    await expect(page.getByRole("button", { name: "Place left eye" })).toBeFocused();
+    const help = page.getByRole("button", { name: "Help" });
+    await help.click();
+    const dialog = page.getByRole("dialog", { name: "Help" });
+    await dialog.getByText("About PicProper", { exact: true }).press("Enter");
+    await dialog.getByText(/GNU General Public License · version 3/).press("Enter");
+    await dialog.getByText("Third-party notices", { exact: true }).press("Enter");
+    await checkSource(dialog);
+    await page.keyboard.press("Escape");
+    await expect(help).toBeFocused();
+    expect(context.pages()).toHaveLength(1);
+    expect(requests).toBe(0);
+    expect(host.control.requests).toBe(before);
+  } finally {
+    await host.stop();
   }
 });
 

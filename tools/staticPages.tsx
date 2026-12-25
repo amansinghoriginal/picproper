@@ -26,23 +26,35 @@ export function identifySource(): BuildSource {
 }
 
 export function writePages(dir: string, source: BuildSource, style: string, mark: string) {
+  const notices = (
+    <>
+      <details>
+        <summary>GNU General Public License · version 3</summary>
+        <pre>{readFileSync("LICENSE", "utf8")}</pre>
+      </details>
+      <details>
+        <summary>Third-party notices</summary>
+        <pre>{readFileSync(join(dir, "THIRD-PARTY-NOTICES.md"), "utf8")}</pre>
+        <h2>Rolldown</h2>
+        <pre>{readFileSync(join(dir, "ROLLDOWN-NOTICE.txt"), "utf8")}</pre>
+      </details>
+    </>
+  );
+  // Vite's notices are available only after bundling. Embed them before the worker
+  // hashes index.html so reading them never depends on a successful cache fill.
+  const index = join(dir, "index.html");
+  const editor = readFileSync(index, "utf8");
+  if (!editor.includes("</body>")) throw new Error("Missing editor body");
+  const template = renderToStaticMarkup(<template id="notices">{notices}</template>);
+  writeFileSync(
+    index,
+    editor.replace("</body>", () => `${template}</body>`),
+  );
+
   const pages = {
     Help: <Help />,
     Privacy: <Privacy />,
-    About: (
-      <About source={source}>
-        <details>
-          <summary>GNU General Public License · version 3</summary>
-          <pre>{readFileSync("LICENSE", "utf8")}</pre>
-        </details>
-        <details>
-          <summary>Third-party notices</summary>
-          <pre>{readFileSync(join(dir, "THIRD-PARTY-NOTICES.md"), "utf8")}</pre>
-          <h2>Rolldown</h2>
-          <pre>{readFileSync(join(dir, "ROLLDOWN-NOTICE.txt"), "utf8")}</pre>
-        </details>
-      </About>
-    ),
+    About: <About source={source}>{notices}</About>,
   };
   const files: Record<string, string> = {};
   for (const [title, content] of Object.entries(pages)) {

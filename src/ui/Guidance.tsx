@@ -5,6 +5,12 @@ import { About, type BuildSource, Help, PhotoTips, Privacy, repository } from ".
 
 declare const buildSource: BuildSource;
 
+function attachNotices(container: HTMLDivElement | null) {
+  if (!container) return;
+  const notices = document.querySelector<HTMLTemplateElement>("template#notices");
+  if (notices) container.replaceChildren(notices.content.cloneNode(true));
+}
+
 export function Guidance({
   age,
   onChange,
@@ -158,7 +164,9 @@ export function Footer({
               <About source={buildSource}>
                 {import.meta.env.DEV ? (
                   <p>The built app’s About page includes full licenses and notices.</p>
-                ) : null}
+                ) : (
+                  <div ref={attachNotices} />
+                )}
               </About>
             </details>
           </>
