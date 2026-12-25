@@ -4,6 +4,8 @@ Test the [user journey](product.md) and [privacy boundary](architecture.md), not
 
 ## Every pull request
 
+Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. The [current suite](../tests/welcome.spec.ts) exercises the production welcome screen at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction, reload and network observation. See [local setup](../README.md#run-locally) and the [dependency inventory](dependencies.md).
+
 - Automate formatting, lint, type checks, production build and the privacy checks below. Run a small landmark regression suite and report performance changes without hard timing cutoffs.
 - Pin dependencies. Review changes to transitive code, model provenance, license compatibility, notices and network behavior.
 - Use deterministic synthetic inputs for crop geometry, boundary values, all eight orientations and repeated adjustments. Compare the final render to a single transformation of the original. Check unrounded limits: a 412.5-pixel head height on a 600-pixel tile is in range; 412.51 triggers a warning.
