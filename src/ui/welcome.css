@@ -67,6 +67,15 @@ header {
   letter-spacing: -0.035em;
 }
 
+.alpha {
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.4rem;
+  background: var(--tint);
+  color: var(--blue);
+  font-size: 0.8125rem;
+  letter-spacing: normal;
+}
+
 .document,
 footer > * {
   gap: 0.5rem;

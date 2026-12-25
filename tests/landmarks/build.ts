@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Browser } from "@playwright/test";
 import { build, mergeConfig } from "vite";
 import type { Inventory } from "../../src/vision/client";
+import { bundleWorker, candidate } from "../../tools/landmarks";
 import { staticApp } from "../../vite.config";
 import { cases } from "../evaluation/cases";
 import { release } from "../staticFiles";
@@ -14,7 +14,7 @@ const colorControl = [...cases()].filter(
     sample.split === "calibration" && sample.age === "Adult" && sample.variant === "color",
 );
 
-async function drawings(browser: Browser) {
+export async function drawings(browser: Browser) {
   // Rasterize before the fixture starts. Its policy allows neither SVG data
   // URLs nor network loads, and the fixture cannot accept files or paste.
   const page = await browser.newPage();
@@ -46,48 +46,6 @@ async function drawings(browser: Browser) {
   }
 }
 
-function candidate(name: string) {
-  const { candidate } = JSON.parse(readFileSync("tools/models/assets.json", "utf8"));
-  const bytes = readFileSync(`.models/candidate/${name}`);
-  if (createHash("sha256").update(bytes).digest("hex") !== candidate[name])
-    throw new Error(`Unverified candidate: ${name}`);
-  return bytes;
-}
-
-async function bundleWorker(real: boolean) {
-  // Load as a virtual module: resolving from disk would also inline a second
-  // copy of the adjacent WASM for each of ORT's unused URL fallbacks.
-  const runtime = real && candidate("ort.wasm.bundle.min.mjs");
-  const output = await build({
-    configFile: false,
-    logLevel: "error",
-    plugins: [
-      {
-        name: "fixture-runtime",
-        resolveId(id) {
-          if (id === "picproper-ort")
-            return runtime ? "\0verified-runtime" : resolve("tests/landmarks/double.ts");
-        },
-        load(id) {
-          if (runtime && id === "\0verified-runtime") return runtime.toString();
-        },
-      },
-    ],
-    build: {
-      write: false,
-      target: "esnext",
-      lib: { entry: "src/vision/worker.ts", formats: ["es"] },
-    },
-  });
-  const result = Array.isArray(output) ? output[0] : output;
-  if (!result || !("output" in result) || result.output.length !== 1)
-    throw new Error("Expected one worker");
-  const chunk = result.output[0];
-  if (chunk.imports.length || chunk.code.length > 200_000)
-    throw new Error("Unexpected worker dependencies");
-  return Buffer.from(chunk.code);
-}
-
 export async function fixture(browser: Browser, real: boolean) {
   const assets = new Map<string, Buffer>();
   function asset(path: string, bytes: Buffer) {
@@ -95,7 +53,7 @@ export async function fixture(browser: Browser, real: boolean) {
     return { path, hash: createHash("sha256").update(bytes).digest("base64") };
   }
   const bytes = (file: string) => (real ? candidate(file) : Buffer.from(`double:${file}`));
-  const script = await bundleWorker(real);
+  const script = await bundleWorker(real ? undefined : resolve("tests/landmarks/double.ts"));
   const binary = {
     wasm: asset("ort.wasm", bytes("ort-wasm-simd-threaded.wasm")),
     detector: asset("blazeface.onnx", bytes("blazeface.onnx")),

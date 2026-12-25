@@ -2,6 +2,7 @@ import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Mark, Point } from "../core/geometry";
 import { usPassportPrint } from "../profiles/usPassportPrint";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
+import type { AssistedSession } from "../vision/AssistedSession";
 import { keepFocusVisible, watchWorkspace } from "./focus";
 import { PointTips } from "./Help";
 import { Pan } from "./Pan";
@@ -9,6 +10,7 @@ import { fitView, inspect, maxZoom, PhotoBoard } from "./PhotoBoard";
 import "./align.css";
 
 const { marks: order } = usPassportPrint;
+const finding = "Finding eyes and chin… Or mark the left eye center as pictured.";
 const labels = { leftEye: "Left eye", rightEye: "Right eye", crown: "Crown", chin: "Chin" };
 const instructions = {
   leftEye: "Left eye center, as pictured.",
@@ -20,12 +22,14 @@ const instructions = {
 export function Align({
   photo,
   session,
+  assistant,
   pending,
   onReview,
   onSkip,
 }: {
   photo: Photo;
   session: PhotoSession;
+  assistant?: AssistedSession;
   pending: boolean;
   onReview: () => void;
   onSkip?: () => void;
@@ -33,9 +37,21 @@ export function Align({
   const { alignment, width, height } = photo;
   const { marks, state } = alignment;
   const count = order.filter((name) => marks[name]).length;
-  const [selected, setSelected] = useState<Mark>(
-    () => order.find((name) => !marks[name]) ?? photo.previous?.selected ?? order[0],
-  );
+  const [choice, setSelected] = useState<Mark>();
+  const selected =
+    choice ?? order.find((name) => !marks[name]) ?? photo.previous?.selected ?? order[0];
+  const status = assistant?.status;
+  const checking = status === "checking";
+  const unavailable = `No suggestions. Mark all four points. ${instructions[selected]}`;
+  const startingManually = status === "manual" && !count;
+  const manual = () => assistant?.manual();
+  const takeover = {
+    onPointerDownCapture: manual,
+    onClickCapture: manual,
+    onKeyDownCapture: (event: KeyboardEvent) => {
+      if (event.key.startsWith("Arrow") || event.key === "Enter" || event.key === " ") manual();
+    },
+  };
   const [cursor, setCursor] = useState<Point>();
   const [view, setView] = useState(fitView);
   const board = useRef<HTMLButtonElement>(null);
@@ -97,11 +113,23 @@ export function Align({
     <>
       <div className="prompt">
         <h1>Align your photo</h1>
-        <p id="instruction" aria-live="polite">
-          {instructions[selected]}
+        <p
+          id="instruction"
+          aria-live="polite"
+          data-reserve={checking ? unavailable : startingManually ? finding : undefined}
+        >
+          <span>
+            {checking
+              ? finding
+              : startingManually
+                ? unavailable
+                : status === "suggested" && selected === "crown" && !marks.crown
+                  ? "Check the suggested eyes and chin. Mark the crown at the top of the skull, not the hair."
+                  : instructions[selected]}
+          </span>
         </p>
       </div>
-      <div className="workspace" ref={watchWorkspace}>
+      <div className="workspace" ref={watchWorkspace} {...takeover}>
         <PhotoBoard
           photo={photo}
           selected={selected}
@@ -170,7 +198,7 @@ export function Align({
         )}
       </div>
       <div className="placement">
-        <fieldset>
+        <fieldset {...takeover}>
           <legend className="visually-hidden">Select a point</legend>
           <div className="points">
             {order.map((name, i) => (
@@ -220,7 +248,7 @@ export function Align({
         )}
         <details>
           <summary>Where to mark and how to adjust</summary>
-          <PointTips />
+          <PointTips alpha={!!assistant} />
         </details>
       </div>
     </>

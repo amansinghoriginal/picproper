@@ -1,5 +1,7 @@
 import { usPassportPrint } from "./profiles/usPassportPrint";
 
+declare const editorModel: string | null;
+
 async function activeWorker(prepare: boolean, signal: AbortSignal) {
   const workers = navigator.serviceWorker;
   if (!workers || !window.caches) return;
@@ -30,11 +32,7 @@ async function activeWorker(prepare: boolean, signal: AbortSignal) {
 }
 
 // Only startup may register or prepare files. Opening Privacy is a read-only recheck.
-export async function offlineReady(action: "prepare" | "check"): Promise<boolean> {
-  return (await offlineCache(action, null)) === true;
-}
-
-export async function offlineCache(action: "prepare" | "check", model: string | null) {
+export async function offlineCache(action: "prepare" | "check", model = editorModel) {
   if (typeof MessageChannel === "undefined") return false;
   const { port1, port2 } = new MessageChannel();
   const controller = new AbortController();
@@ -52,16 +50,27 @@ export async function offlineCache(action: "prepare" | "check", model: string | 
     // Give the worker its own download budget only after registration and
     // activation have finished. A late registration cannot start a transfer.
     clearTimeout(timer);
-    timer = window.setTimeout(() => controller.abort(), 3500);
+    const budget = model && action === "prepare" ? 12000 : 3000;
+    timer = window.setTimeout(() => controller.abort(), budget + 500);
     const reply = new Promise<string | boolean>((resolve) => {
-      port1.onmessage = ({ data }) => resolve(typeof data === "string" ? data : data === true);
+      port1.onmessage = ({ data }) => {
+        if (!model || action === "check") return resolve(data === true);
+        const prefix = `picproper:${new URL("./", location.href).pathname}:`;
+        resolve(
+          typeof data === "string" &&
+            data.startsWith(prefix) &&
+            /^[\w+/]{43}=$/.test(data.slice(prefix.length))
+            ? data
+            : false,
+        );
+      };
     });
     const { id, version: revision } = usPassportPrint;
     worker.postMessage(
       {
         action,
         update,
-        deadline: Date.now() + 3000,
+        deadline: Date.now() + budget,
         script: import.meta.url,
         profile: { id, revision },
         model,

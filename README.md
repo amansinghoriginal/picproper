@@ -9,7 +9,7 @@ PicProper is a free, open-source browser app **in development**. The first relea
 ## How it works
 
 1. Choose one or more photos from your device for the same age group.
-2. Mark both eyes, the top of the head and the chin, then review the crop.
+2. Check both eye centers and the chin, mark the top of the skull, then confirm all four points and review the crop. The [alpha](#try-the-alpha) suggests the eyes and chin automatically when possible.
 3. Preview and save 4 × 6 inch sheets with two photos and cutting guides, or separate 2 × 2 inch photos without guides. Choose PNG or JPEG.
 
 ## Privacy
@@ -40,9 +40,9 @@ Mark the eye centers from left to right as pictured, the crown and the chin. Tap
 
 The controls report point positions, not what’s in the photo. You may need sighted help to place the marks, judge the photo and check the print preview.
 
-Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset clears the marks. A failed replacement leaves the current photo and marks intact.
+Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset restores the original suggestions if present, otherwise it clears the marks. A failed replacement leaves the current photo and marks intact.
 
-Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. **Measurements and checks** explains the framing and pixel checks. PicProper doesn’t detect people or judge photo quality. Open **Photo tips** to check the face, background and age guidance yourself.
+Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. **Measurements and checks** explains the framing and pixel checks. PicProper doesn’t judge photo quality or tell you whether the person is alone. Open **Photo tips** to check the face, background and age guidance yourself.
 
 **Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review.
 
@@ -78,6 +78,22 @@ npm test
 ```
 
 On Linux, add `--with-deps` to the browser installation if system libraries are missing. Browser installation needs network access; repeat it when Playwright changes. `npm run check` checks formatting, lint and strict types. Use `npm run format` to apply formatting. `npm test` runs the core tests and then serves the existing `dist/` on loopback ports 4173 and 4174, so rebuild after edits. The network check includes over a minute of idle time. Run `npm run test:core` for the core tests alone, without a build or browsers.
+
+## Try the alpha
+
+The ordinary development server and `npm run build` remain manual. For `v0.1.0-alpha.1`, after `npm ci` use [these prerequisites](docs/models.md#reproduce) and a separate origin from the manual app. On a Mac:
+
+```sh
+npm run models:prepare
+npm run build:alpha
+python3 -m http.server 4180 --bind 127.0.0.1 --directory dist-alpha
+```
+
+Open `http://127.0.0.1:4180/` and look for **Alpha**. On a phone use the same build on a trusted, dedicated HTTPS origin with site storage enabled, not the Mac’s plain HTTP LAN address. The planned host is `picproper.amantalks.com`; this is not an announcement that it is live. Serve only the tested `dist-alpha/`, never the checkout or `.models/`. Distribution requires separate approval, notices and corresponding source.
+
+Wait for **Choose a photo**. The first load includes about 18 MB of local model files before compression. Choose a photo from your device, not **Try 3 samples**. In a batch, open one thumbnail. Check the suggested eyes and chin carefully; accuracy on photographs hasn’t been established. Tap or drag to correct them. Mark the crown at the top of the skull beneath hair or a covering. If suggestions aren’t available, or you begin marking first, place all four points yourself. Confirm, review and save as usual.
+
+To try offline reopening, check **Privacy**, close the tab after saving, disconnect and return to the same address. To run the [synthetic picker checks](docs/evaluation.md#alpha-editor) against the existing build, install the browsers as above and run `npm run test:alpha`.
 
 ## Project documentation
 

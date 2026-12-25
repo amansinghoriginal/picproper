@@ -4,17 +4,16 @@
 
 Keep three outputs separate. Only the reviewed static `dist-alpha/` can become a website. The release must separately offer the exact PicProper source revision and `model-source.zip` together at no charge. The larger `review-source.zip` below is **internal only**. Never serve `.models/`, publish a checkout or commit generated files. These commands prepare and verify local files, not a tag, upload or deployment.
 
-Use the [model prerequisites](models.md#reproduce) and `npm ci` in a clean checkout. For #62 alone, prepare notices and the source supplement as follows:
+Use the [model prerequisites](models.md#reproduce) and `npm ci` in a clean checkout. Prepare notices and the source supplement as follows:
 
 ```sh
 npm run models:prepare
-python3 -B tools/models/alpha.py prepare
 python3 -B tools/models/alpha.py notices | shasum -a 256
 gh run view 51770881517 --log -R amansinghoriginal/picproper | python3 -B tools/models/alpha.py sources
 python3 -B -m unittest discover -s tools/models
 ```
 
-`prepare` fetches additional license inputs online. `notices` rechecks all four [candidate pins](../tools/models/assets.json) and prints only the pinned UTF-8 text. At integration, include `prepare` in `models:prepare` and append `notices` stdout unchanged to alpha's `THIRD-PARTY-NOTICES.md` **before** `writePages`. That embeds the full text as escaped text in the editor notice template and About page before either page is hashed. No new public asset, reference runtime, raw MJS or source tree. Do not append it in the manual build.
+`models:prepare` runs `python3 -B tools/models/alpha.py prepare` to fetch additional license inputs online. `notices` rechecks all four [candidate pins](../tools/models/assets.json) and prints only the pinned UTF-8 text. The alpha build appends `notices` stdout unchanged to `THIRD-PARTY-NOTICES.md` **before** `writePages`. That embeds the full text as escaped text in the editor notice template and About page before either page is hashed. No new public asset, reference runtime, raw MJS or source tree. The manual build omits the model credits.
 
 `sources` consumes only the four pinned path inventories from [the verified Linux job](https://github.com/amansinghoriginal/picproper/actions/runs/51770881517/job/160047703612), not a binary artifact. If the log expires, use `python3 -B tools/models/alpha.py sources --local` with the same four `.models/rebuild/*.txt` inventories from [a local rebuild](#reproduce-and-verify). Preparation needs network for upstream sources. Reuse the validated `.models/alpha-model-source.zip` for the same inputs; do not repeat a native build per editor change.
 
