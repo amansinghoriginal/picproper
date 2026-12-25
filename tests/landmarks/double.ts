@@ -19,8 +19,22 @@ export class InferenceSession {
     if (feeds.input) {
       const scores = new Float32Array(896).fill(-10);
       const boxes = new Float32Array(896 * 16);
-      scores[0] = 3;
-      boxes.set([60, 60, 64, 64, 47, 47, 73, 47]);
+      // Sample the blue channel across the drawings, above the diagonal
+      // on the empty card. No labels, filenames or sequence numbers enter
+      // the worker. Both of the first two anchors are centered at (4, 4).
+      const rgb = feeds.input.data;
+      const painted = (x: number) => Number(rgb[3 * (52 * 128 + x) + 2]) < 0.8;
+      if (painted(64)) {
+        scores[0] = 3;
+        boxes.set([60, 60, 64, 64, 47, 47, 73, 47]);
+      } else if (painted(32) && painted(96)) {
+        scores.set([3, 2]);
+        boxes.set([28, 60, 40, 40, 20, 52, 36, 52]);
+        boxes.set([92, 60, 40, 40, 84, 52, 100, 52], 16);
+      } else if (painted(4)) {
+        scores[0] = 3;
+        boxes.set([4, 60, 64, 64, -9, 47, 17, 47]);
+      }
       return { classificators: new Tensor(scores), regressors: new Tensor(boxes) };
     }
     const mesh = new Float32Array(478 * 3);

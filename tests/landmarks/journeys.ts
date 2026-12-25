@@ -162,16 +162,31 @@ export function journeys(real: boolean) {
         samples.map((sample) => ({ ...sample, quality: undefined })),
         async (svg) => {
           const index = samples.findIndex((sample) => sample.svg === svg);
+          const sample = samples[index];
+          if (sample?.suggestion === undefined) throw new Error("Missing drawing reference");
+          const label = `${sample.split} ${sample.age} ${sample.variant}`;
+          const positive = sample.suggestion !== null;
           await offline.getByLabel("Drawing", { exact: true }).selectOption(String(index));
           await button(offline, "Open drawing").click();
           await offline.waitForFunction((n) => window.inference.replies === n, times.length + 1);
           const { result, elapsed } = await offline.evaluate(() => window.inference);
           times.push(elapsed);
-          await expect(button(offline, result ? "Place crown" : "Place left eye")).toBeVisible();
+          if (positive) expect(result, label).toBeTruthy();
+          else expect(result, label).toBeNull();
+          await expect(
+            button(offline, positive ? "Place crown" : "Place left eye"),
+            label,
+          ).toBeFocused();
+          await expect(offline.locator(".progress"), label).toContainText(
+            positive ? "3 of 4 placed" : "0 of 4 placed",
+          );
+          if (!positive) await expect(state(offline), label).toHaveText(manual);
           return { suggestion: result };
         },
       );
       expect(times).toHaveLength(26);
+      const regressions = Object.entries(counts).filter(([, row]) => row.errors || row.unavailable);
+      expect(regressions).toEqual([]);
       if (real) {
         times.sort((a, b) => a - b);
         console.log(
@@ -180,7 +195,7 @@ export function journeys(real: boolean) {
             init: init.init,
             median: times[12],
             p95: times[24],
-            counts: Object.entries(counts).filter(([, row]) => row.errors || row.unavailable),
+            counts,
             errors: Object.fromEntries(
               Object.entries(errors).map(([k, v]) => [k, Number(v.mean.toFixed(4))]),
             ),
