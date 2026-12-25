@@ -119,6 +119,40 @@ test("only a valid, current alignment can hand off a confirmed crop", async ({ p
   expect(result.stale).toBeUndefined();
 });
 
+test("reusing a point or writing through old marks cannot alter confirmation or undo", async ({
+  page,
+}) => {
+  const result = await page.evaluate(
+    async (bytes) => {
+      const session = new window.sessionModule.PhotoSession();
+      await session.select(new Blob([new Uint8Array(bytes)]));
+      const left = { x: 350, y: 400 };
+      session.place("leftEye", left);
+      const early = session.snapshot().photo?.alignment.marks;
+      if (!early?.leftEye) throw new Error("Missing eye");
+      session.place("rightEye", { x: 650, y: 400 });
+      session.place("crown", { x: 500, y: 200 });
+      session.place("chin", { x: 500, y: 700 });
+      session.confirmMarks();
+      const confirmed = session.snapshot().photo;
+      if (confirmed?.alignment.state !== "confirmed" || !confirmed.previous)
+        throw new Error("Missing confirmation or history");
+      left.x = 750;
+      const afterReuse = confirmed.alignment.marks.leftEye.x;
+      Reflect.set(early.leftEye, "x", 800);
+      Reflect.set(confirmed.alignment.marks, "leftEye", left);
+      Reflect.set(confirmed.previous.marks, "leftEye", left);
+      const current = session.isCurrent(confirmed);
+      const afterWrites = session.snapshot().photo?.alignment.marks.leftEye?.x;
+      session.undo();
+      const restored = session.snapshot().photo?.alignment.marks.leftEye?.x;
+      return { afterReuse, current, afterWrites, restored };
+    },
+    [...png(1, 1000, 1000).buffer],
+  );
+  expect(result).toEqual({ afterReuse: 350, current: true, afterWrites: 350, restored: 350 });
+});
+
 test("a JPEG with an appended gain map opens only the primary still", async ({ page }) => {
   const primary = (await jpegChart(page))(1).buffer;
   const empty = (await malformedCharts(page)).emptyScan;

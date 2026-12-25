@@ -1,21 +1,16 @@
-import {
-  type CropResult,
-  fitCrop,
-  type Mark,
-  type Marks,
-  type Point,
-  type Size,
-} from "../core/geometry";
+import { type CropResult, fitCrop, type Mark, type Point, type Size } from "../core/geometry";
 import { decodePhoto, makePreview, PhotoError, type PhotoSource, readPhoto } from "../core/photo";
 import type { Age } from "../profiles/usPassportPrint";
 
-type Alignment =
-  | { state: "placing" | "order" | "coverage"; marks: Partial<Marks> }
-  | { state: "ready" | "confirmed"; marks: Marks; crop: Extract<CropResult, { ok: true }> };
+type SavedMarks = { readonly [K in Mark]: Readonly<Point> };
+type Alignment = Readonly<
+  | { state: "placing" | "order" | "coverage"; marks: Partial<SavedMarks> }
+  | { state: "ready" | "confirmed"; marks: SavedMarks; crop: Extract<CropResult, { ok: true }> }
+>;
 
-function align(source: Size, age: Age, marks: Partial<Marks>): Alignment {
+function align(source: Size, age: Age, marks: Partial<SavedMarks>): Alignment {
   const crop = fitCrop({ source, age, marks });
-  if (crop.ok) return { state: "ready", marks: marks as Marks, crop };
+  if (crop.ok) return { state: "ready", marks: marks as SavedMarks, crop };
   const code = crop.findings[0]?.code;
   if (code === "missing-mark") return { state: "placing", marks };
   return { state: code === "invalid-order" ? "order" : "coverage", marks };
@@ -31,7 +26,7 @@ export interface Photo extends Revision {
   readonly height: number;
   readonly preview: HTMLCanvasElement;
   readonly alignment: Alignment;
-  readonly previous?: { marks: Partial<Marks>; selected: Mark };
+  readonly previous?: Readonly<{ marks: Partial<SavedMarks>; selected: Mark }>;
 }
 
 interface State {
@@ -42,7 +37,7 @@ interface State {
 }
 
 export class PhotoSession {
-  #state: State = { age: "Adult", pending: false };
+  #state: State = Object.freeze({ age: "Adult", pending: false });
   #listeners = new Set<() => void>();
   #source?: PhotoSource;
   #active?: ImageBitmap;
@@ -57,7 +52,15 @@ export class PhotoSession {
   };
 
   #update(state: State) {
-    this.#state = state;
+    // Marks are shared by later revisions and undo. Keep the preview canvas releasable.
+    const { photo } = state;
+    if (photo) {
+      Object.freeze(photo.alignment.marks);
+      Object.freeze(photo.alignment);
+      if (photo.previous) Object.freeze(photo.previous);
+      Object.freeze(photo);
+    }
+    this.#state = Object.freeze(state);
     for (const listener of this.#listeners) listener();
   }
 
@@ -65,7 +68,7 @@ export class PhotoSession {
     return this.#state.photo?.id === id && this.#state.photo.revision === revision;
   }
 
-  #revise(age: Age, marks: Partial<Marks>, previous?: Photo["previous"]) {
+  #revise(age: Age, marks: Partial<SavedMarks>, previous?: Photo["previous"]) {
     const { photo } = this.#state;
     this.#update({
       ...this.#state,
@@ -84,12 +87,13 @@ export class PhotoSession {
     this.#revise(age, photo?.alignment.marks ?? {}, photo?.previous);
   }
 
-  place(mark: Mark, point: Point) {
+  place(mark: Mark, { x, y }: Point) {
     const { photo, age } = this.#state;
     if (!photo) return;
     const { marks } = photo.alignment;
     const last = marks[mark];
-    if (last?.x === point.x && last.y === point.y) return;
+    if (last?.x === x && last.y === y) return;
+    const point = Object.freeze({ x, y });
     this.#revise(age, { ...marks, [mark]: point }, { marks, selected: mark });
   }
 
