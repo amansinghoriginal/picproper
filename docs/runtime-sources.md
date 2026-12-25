@@ -1,4 +1,58 @@
-# PicProper candidate source kit — local review only
+# Landmark notices and corresponding source
+
+## Public alpha preparation
+
+Keep three outputs separate. Only the reviewed static `dist-alpha/` can become a website. The release must separately offer the exact PicProper source revision and `model-source.zip` together at no charge. The larger `review-source.zip` below is **internal only**. Never serve `.models/`, publish a checkout or commit generated files. These commands prepare and verify local files, not a tag, upload or deployment.
+
+Use the [model prerequisites](models.md#reproduce) and `npm ci` in a clean checkout. For #62 alone, prepare notices and the source supplement as follows:
+
+```sh
+npm run models:prepare
+python3 -B tools/models/alpha.py prepare
+python3 -B tools/models/alpha.py notices | shasum -a 256
+gh run view 51770881517 --log -R amansinghoriginal/picproper | python3 -B tools/models/alpha.py sources
+python3 -B -m unittest discover -s tools/models
+```
+
+`prepare` fetches additional license inputs online. `notices` rechecks all four [candidate pins](../tools/models/assets.json) and prints only the pinned UTF-8 text. At integration, include `prepare` in `models:prepare` and append `notices` stdout unchanged to alpha's `THIRD-PARTY-NOTICES.md` **before** `writePages`. That embeds the full text as escaped text in the editor notice template and About page before either page is hashed. No new public asset, reference runtime, raw MJS or source tree. Do not append it in the manual build.
+
+`sources` consumes only the four pinned path inventories from [the verified Linux job](https://github.com/amansinghoriginal/picproper/actions/runs/51770881517/job/160047703612), not a binary artifact. If the log expires, use `python3 -B tools/models/alpha.py sources --local` with the same four `.models/rebuild/*.txt` inventories from [a local rebuild](#reproduce-and-verify). Preparation needs network for upstream sources. Reuse the validated `.models/alpha-model-source.zip` for the same inputs; do not repeat a native build per editor change.
+
+With #61's `npm run build:alpha` output and worker builder, #63 runs the following offline checks from the same checkout. Use a fresh existing evidence directory outside the site for `package`; it refuses to replace an existing ZIP. `verify` checks the supplied ZIP, not the staging copy.
+
+```sh
+python3 -B tools/models/alpha.py package dist-alpha .models/alpha-release/model-source.zip
+python3 -B tools/models/alpha.py verify dist-alpha .models/alpha-release/model-source.zip
+```
+
+Both return JSON `assets` (path → hex SHA-256), `notices` (model block SHA-256) and `source` (source ZIP SHA-256). They check the two graphs and WASM against independent pins, reproduce just `landmarks.js` using `bundleWorker()` from `tools/landmarks.ts` for byte comparison and check both embedded copies against the full notice file. The generated summary and preformatted credits must be real elements in the editor's `template#notices` and About's main content, not comments. This checks the markup, not CSS or browser behavior. The release wrapper must verify the **whole** file set, application licenses, revision, version, cache inventory and unchanged archive separately. Never regenerate the editor for verification.
+
+The [ordinary PR job](../.github/workflows/checks.yml) runs `python3 -B -m unittest discover -s tools/models -p test_alpha.py` without downloading models, invoking the native compiler or publishing anything.
+
+### What was checked
+
+The [selector](../tools/models/alpha_sources.py) starts from the [independent native and JS evidence](models.md#runtime-provenance-and-independent-rebuild), not everything in npm, the mirror or the private kit. It rechecks all four listings (1,101 member names, 71 post-LTO map entries, 3,748 compiler paths, 25 notice records) and **all 470 candidate paths** across 192 collisions. The source index uses the editable ONNX schema for the generated protobuf member. It is not a claim about surviving functions.
+
+- `weights/` holds only Google's two unmodified, licensed TFLite originals. `tools/models/` supplies conversion and rebuild recipes and pins. Use the matching PicProper source for the app, worker, lockfile and packaging tools. The [model record](models.md#weight-rights-and-changes) identifies authors, rights evidence, technical changes and checksums.
+- `native/s/` includes ORT `41d4d61f14b9c1dd0b2ccda1e9b85dd415fd0496`, the 38 Common/Web source-map inputs, build recipe and locks, WASM scripts, CMake inputs and patches. The [JS rebuild](models.md#independent-javascript-check) bridges the standalone loader to the transformed loader (SHA-256 `d69b120bf038842d077c1782bc3597b2a8cf9ecd87085040f566bc6bae391797`) in the pinned WASM-only module. PicProper rebundles that module; the standalone loader and map aren't shipped.
+- `native/b/…/_deps/` contains the selected **pre-patch** [dependency sources](../tools/models/runtime.sha256), including Eigen and patch targets. Preserve both Eigen patches, ORT's `Barrier.h` and `EigenNonBlockingThreadPool.h`, the license texts and the modification record. Reapply patches via the upstream build, regenerate protobuf C++ from the schemas and generate `onnxruntime_config.h` from CMake.
+- The `native/s/cmake/external/emsdk/` subset includes the installer, Emscripten `7a5d93b50f6a3a35e85a0d2fc9e667b8498e6aed` startup, glue, ABI specifications, table, generator, header trees and library source candidates, plus 25 Clang headers at the [SDK's LLVM revision](https://chromium.googlesource.com/emscripten-releases/+/aaa43392544d695232b70eda706d751f18980c2a/DEPS). Generate the sysroot through the SDK; `system/include/emscripten/version.h` is a sentinel, not the effective generated header. `native/esbuild/` preserves the emitted helper source. The subset is not a standalone checkout or offline compiler bootstrap. Use the recorded full upstream inputs and build scripts to reproduce the outputs.
+- The pinned Release wrappers [memmove](https://github.com/emscripten-core/emscripten/blob/7a5d93b50f6a3a35e85a0d2fc9e667b8498e6aed/system/lib/libc/emscripten_memmove.c#L25) and [memset](https://github.com/emscripten-core/emscripten/blob/7a5d93b50f6a3a35e85a0d2fc9e667b8498e6aed/system/lib/libc/emscripten_memset.c#L21) include the musl implementations directly. Keep and verify both `musl/src/string/*.c` inputs independently of the standalone member names.
+- `notices.txt` preserves the generated model notice block, including the broad upstream Microsoft record, MLAS and Eigen/SuperLU notices, Lucent terms, SDK and musl file notices, LLVM exceptions, Unicode data notice, Ryu and emitted-helper credits. It includes 198 Emscripten copyright lines with their source paths and upstream years, including `libpthread.js`, `emscripten_tls_init.c` and `callback.c`. The [component table](#reconcile-the-pinned-inputs) explains why retaining a notice is not proof the code ships.
+
+Local rehearsal with the pinned inputs on macOS and Python 3.15.2:
+
+| Record | SHA-256 |
+| --- | --- |
+| Model notice block, 643,058 bytes | `8ed690916610d2f06dec43609ce9f58a6704baba66fb1a134e9ecbcb4989d019` |
+| 6,873-entry `SHA256.json`, parsed and reserialized with Python `json.dumps(manifest, sort_keys=True)` | `a388f3f5aeb8536c6226c46b13870f0b70a20e6fa6bf382b3296652d081f5ecd` |
+| Model source ZIP, 20,410,161 bytes in this run | `e83ae958503bf8c8500f63f75a59d38132612b8cd36dee6d3ffbddfdd07768f6` |
+
+The independent inventory pin rejects self-consistent but incomplete or expanded manifests. The verifier rechecks every entry and canonical ZIP encoding; use the same Python and compression environment for packaging and verification. Record the actual ZIP digest with release evidence. A staged worker and React-rendered notices exercise the contract, not an integrated release.
+
+**Distribution gate:** No rights clearance follows from these tests. Before distribution review the actual worker, component terms, modifications, MPL source availability and GPLv3 corresponding source for the complete build, including any required generator or build inputs not covered by these subsets. Confirm recipients can retrieve both matching source packages via the release location in the notices without payment, credentials or missing links, and preserve that access. The address is a target, not evidence of publication. Stop for unknown rights, incomplete sources, changed pins or unavailable access. Integrated privacy, offline, fallback and approval checks remain separate; #22 remains a stable-release gate.
+
+## Internal candidate source kit
 
 Do not publish this ZIP or serve it with the editor. It contains the original Google weight files and upstream source, not an approved release. Use only public synthetic inputs. No photo, suggestion feature or activation is required.
 
@@ -41,4 +95,4 @@ The [first inventory job](https://github.com/amansinghoriginal/picproper/actions
 | Eigen, FlatBuffers, GSL, Boost MP11, nlohmann JSON, date and SafeInt inputs | MPL-2.0 source and additional Eigen header terms, Apache-2.0, Boost and MIT credits, including individual date headers. No separate DLPack or test library group appeared. |
 | 426 libc, 32 C++, 12 C++ ABI, 25 compiler-rt, 2 allocator, 1 HTML5, 1 noexit and 2 stub members | Preserve Emscripten MIT and complete musl notices, LLVM licenses and exceptions, dlmalloc origin and SDK modifications. No separate unwind archive appeared. |
 
-This is a source **review** package. Check file-level applicability and preserve applicable terms, source access, modifications and all necessary build inputs with any eventual release. Never publish unreviewed materials by default. Human-authorized evaluation under #22, production privacy and offline tests, and release review remain independent gates.
+This is a source **review** package. Check file-level applicability and preserve applicable terms, source access, modifications and all necessary build inputs with any eventual release. Never publish unreviewed materials by default. See the [separate alpha gate](#public-alpha-preparation).
