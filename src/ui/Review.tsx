@@ -86,12 +86,14 @@ export function Review({
   session,
   pending,
   onEditPoints,
+  onSave,
 }: {
   photo: Photo;
   review: ReviewState;
   session: PhotoSession;
   pending: boolean;
   onEditPoints: () => void;
+  onSave: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [inspect, setInspect] = useState(false);
@@ -177,15 +179,17 @@ export function Review({
             </p>
           )}
         </div>
-        {pixels && !approval && (
+        {pixels && (
           <button
             type="button"
             className="choose"
             aria-describedby={warning ? "risks" : undefined}
             disabled={pending}
-            onClick={() => session.approve(photo, warning ? "override" : "use")}
+            onClick={() => {
+              if (approval || session.approve(photo, warning ? "override" : "use")) onSave();
+            }}
           >
-            {warning ? "Use anyway" : "Use this photo"}
+            {approval ? "Preview print sheet" : warning ? "Use anyway" : "Use this photo"}
           </button>
         )}
         {review.error && (

@@ -24,7 +24,7 @@ Keep the original encoded bytes in memory without the filename. The same decode 
 
 Use [PhotoSession](../src/session/PhotoSession.ts) for one selection at a time. `snapshot().photo` contains a session-local `id`, `revision`, upright source `width` and `height` and a borrowed preview canvas (long edge at most 1,280 pixels). Map each axis independently to account for rounding. Use `place()` to change marks, `adjust()` to reset framing, `adjust(changes)` for manual framing and `edit(age)` to change guidance. Inspection is local UI state. Keep the original revision with asynchronous work and check `isCurrent(version)` before applying it.
 
-`withOriginal(version, use)` serializes fresh full-size reads and closes the borrowed upright bitmap after the callback. Return derived results, never the bitmap itself. Obsolete reads resolve to `undefined`; handle current decode failures instead of falling back to preview pixels. Only a successful replacement releases the prior photo. `cancel()` abandons pending selection, while `reset()` releases the session, including on page exit. There are no photo URLs to revoke.
+`withOriginal(version, use)` serializes fresh full-size reads and closes the borrowed upright bitmap after the callback. Return derived results, never the bitmap itself. Obsolete reads resolve to `undefined`; handle current decode failures instead of falling back to preview pixels. Only a successful replacement releases the prior photo. `cancel()` abandons pending selection, while `reset()` releases the session, including on page exit. Import and editing do not create photo URLs.
 
 ## Print geometry
 
@@ -55,6 +55,8 @@ Pass a tile or sheet to [`await encodePng(pixels)`](../src/core/exportPng.ts). I
 Before returning a `VerifiedPng` (an `image/png` Blob), the encoder rereads the final bytes, checks the structure, dimensions, checksums and compressed rows, then independently decodes that Blob with `createImageBitmap` and compares every RGBA byte to the snapshot. A `PngError` blocks saving; there is no unverified fallback. Recheck the revision and approval after awaiting the result and before saving. Preview and save the same Blob, not a re-encoding.
 
 The [browser tests](../tests/png.spec.ts) use a separate [Node PNG reader](../tests/readPrintPng.ts) to check colors, both copies and the one-inch line. They also substitute malformed files and incorrect decoder results before verification.
+
+For one photo, [Save](../src/ui/Save.tsx) builds the sheet from the approved tile and decodes the verified Blob directly into a preview canvas. Only **Save PNG** creates a local download URL for that Blob. Leaving the sheet, starting a replacement or resetting releases the canvas and revokes the URL. A browser may cancel a download after taking the request, so the app asks people to check their downloads rather than reporting success.
 
 ## Adding documents
 

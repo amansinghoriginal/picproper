@@ -26,6 +26,16 @@ async function reset(page: Page) {
   await expect(page.getByRole("radio", { name: "Adult" })).toBeChecked();
   await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("canvas")).toHaveCount(0);
+}
+
+async function review(page: Page) {
+  for (const direction of ["Left", "Right", "Up", "Down"]) {
+    await page.keyboard.press(`Shift+Arrow${direction}`);
+    await page.keyboard.press("Enter");
+  }
+  await page.getByRole("button", { name: "Confirm four points" }).click();
+  await expect(page.getByRole("button", { name: "Use anyway" })).toBeVisible();
 }
 
 async function failNativeDecode(page: Page) {
@@ -84,6 +94,40 @@ test("rejects an attempted exit beacon", async ({ context }) => {
     window.addEventListener("pagehide", () => navigator.sendBeacon("./privacy-control"));
   });
   await expect(simulatePagehide()).rejects.toThrow("policy violation");
+});
+
+test("detects blocked traffic, transient storage and logs at download time", async ({
+  context,
+}) => {
+  const { page, check } = await openPrivate(context, subpath, true);
+  await select(page);
+  await review(page);
+  await page.getByRole("button", { name: "Use anyway" }).click();
+  const save = page.getByRole("button", { name: "Save PNG" });
+  await expect(save).toBeEnabled();
+  await check();
+  const control = await page.evaluateHandle((tag) => {
+    const blocked = new Promise<void>((resolve) => {
+      document.addEventListener("securitypolicyviolation", () => resolve(), { once: true });
+    });
+    HTMLAnchorElement.prototype.click = () => {
+      console.log(tag);
+      sessionStorage.setItem("test", tag);
+      sessionStorage.clear();
+      void fetch("./privacy-control").catch(() => {});
+    };
+    return { blocked };
+  }, marker);
+  await save.click();
+  await control.evaluate(({ blocked }) => blocked);
+  const report = await check().then(
+    () => "",
+    (error: Error) => error.message,
+  );
+  for (const category of ["policy violation", "storage operation", "console"]) {
+    expect(report).toContain(category);
+  }
+  expect(report).not.toContain(marker);
 });
 
 test("rejects a photo-dependent write during real navigation", async ({ context }) => {
@@ -147,7 +191,7 @@ test("rejects private state and logs without reporting the marker", async ({ con
 test("connected and disconnected production sessions stay private through exit", async ({
   browser,
 }) => {
-  test.setTimeout(110_000);
+  test.setTimeout(120_000);
   // Isolate each mount and network mode but overlap the four real-time idle windows.
   const cases = await Promise.all(
     [root, subpath].flatMap((url) =>
@@ -159,6 +203,20 @@ test("connected and disconnected production sessions stay private through exit",
       cases.map(async ({ url, offline, context }) => {
         const session = await openPrivate(context, url, offline);
         const { page, check } = session;
+        const urls = await page.evaluateHandle(() => {
+          const active = new Set<string>();
+          const { createObjectURL, revokeObjectURL } = URL;
+          URL.createObjectURL = (file) => {
+            const url = createObjectURL(file);
+            active.add(url);
+            return url;
+          };
+          URL.revokeObjectURL = (url) => {
+            active.delete(url);
+            revokeObjectURL(url);
+          };
+          return active;
+        });
         const age = offline ? "Baby" : "Child";
         await page.getByRole("radio", { name: age }).check();
         await expect(page.getByRole("status")).toContainText(
@@ -174,12 +232,13 @@ test("connected and disconnected production sessions stay private through exit",
         await failNativeDecode(page);
         await check();
         await select(page);
-        for (const direction of ["Left", "Right", "Up", "Down"]) {
-          await page.keyboard.press(`Shift+Arrow${direction}`);
-          await page.keyboard.press("Enter");
-        }
-        await page.getByRole("button", { name: "Confirm four points" }).click();
+        await review(page);
+        await check();
         await page.getByRole("button", { name: "Use anyway" }).click();
+        const save = page.getByRole("button", { name: "Save PNG" });
+        await expect(save).toBeEnabled();
+        await check();
+        await page.getByRole("button", { name: "Back to review" }).click();
         await expect(page.getByText(/Crop selected/)).toBeVisible();
         await check();
         await page.getByRole("button", { name: "Inspect at 100%" }).click();
@@ -187,14 +246,30 @@ test("connected and disconnected production sessions stay private through exit",
         await page.getByRole("button", { name: "Zoom in" }).click();
         await expect(page.getByRole("button", { name: "Use anyway" })).toBeVisible();
         await check();
-        return session;
+        const tile = await page.waitForSelector("canvas");
+        await page.getByRole("button", { name: "Use anyway" }).click();
+        await expect(save).toBeEnabled();
+        const sheet = await page.waitForSelector("canvas");
+        expect(await urls.evaluate((active) => active.size)).toBe(0);
+        await page.getByText("Printing tips").click();
+        await check();
+        const downloading = page.waitForEvent("download");
+        await save.click();
+        const download = await downloading;
+        expect(await download.failure()).toBeNull();
+        expect(await urls.evaluate((active) => active.size)).toBe(1);
+        await check();
+        return { ...session, sheet, tile, urls, offline };
       }),
     );
     await setTimeout(61_000);
-    for (const { page, check, simulatePagehide, close } of sessions) {
+    for (const { page, check, simulatePagehide, close, sheet, tile, urls, offline } of sessions) {
       await check();
-      const tile = await page.waitForSelector("canvas");
-      await reset(page);
+      if (offline) await simulatePagehide();
+      else await reset(page);
+      await expect(page.getByRole("button", { name: "Choose a photo" })).toBeEnabled();
+      expect(await urls.evaluate((active) => active.size)).toBe(0);
+      expect(await sheet.evaluate((canvas) => [canvas.width, canvas.height])).toEqual([0, 0]);
       expect(await tile.evaluate((canvas) => [canvas.width, canvas.height])).toEqual([0, 0]);
       await check();
       await select(page);
