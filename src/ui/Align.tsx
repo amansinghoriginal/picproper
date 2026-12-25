@@ -2,6 +2,7 @@ import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Mark, Point } from "../core/geometry";
 import { usPassportPrint } from "../profiles/usPassportPrint";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
+import { watchWorkspace } from "./focus";
 import { PointTips } from "./Help";
 import { Pan } from "./Pan";
 import { fitView, inspect, maxZoom, PhotoBoard } from "./PhotoBoard";
@@ -100,7 +101,7 @@ export function Align({
           {instructions[selected]}
         </p>
       </div>
-      <div className="workspace">
+      <div className="workspace" ref={watchWorkspace}>
         <PhotoBoard
           photo={photo}
           selected={selected}

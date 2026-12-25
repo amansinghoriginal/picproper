@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { checkLayout, enlargeText, tabTo } from "./accessibility";
+import { checkLayout, enlargeText, tab, tabTo } from "./accessibility";
 import { png } from "./charts";
 import { readMatchingSheet } from "./phone";
 import { markSquareChart } from "./printTest";
@@ -24,6 +24,34 @@ async function focusRing(target: Locator) {
   await expect(target).toHaveCSS("outline-style", "solid");
   await expect(target).toHaveCSS("outline-width", "3px");
 }
+
+test("two-column zoom and pan keep each Tab stop visible at 200% text", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 620 });
+  await page.goto(root);
+  await expect(button(page, "Choose a photo")).toBeEnabled();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
+  await focusRing(button(page, "Place left eye"));
+  for (const name of [
+    "Zoom in",
+    "Pan left",
+    "Pan up",
+    "Pan down",
+    "Pan right",
+    "Left eye not placed",
+  ]) {
+    await tab(page);
+    const control = button(page, name);
+    await focusRing(control);
+    if (name === "Zoom in") {
+      await page.keyboard.press("Enter");
+      await focusRing(control);
+    }
+  }
+  await checkLayout(page);
+});
 
 test("keyboard from file choice through recovery, four missing points and the downloaded sheet", async ({
   page,

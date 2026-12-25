@@ -80,8 +80,8 @@ export async function tracePreview(page: Page) {
   };
 }
 
-export function stallDecode(page: Page) {
-  return page.evaluateHandle(() => {
+export function stallDecode(page: Page, fail = false) {
+  return page.evaluateHandle((fail) => {
     let release = () => {};
     const resume = new Promise<void>((resolve) => {
       release = resolve;
@@ -93,9 +93,13 @@ export function stallDecode(page: Page) {
         window.createImageBitmap = decode;
         image = await Reflect.apply(target, receiver, args);
         await resume;
+        if (fail) {
+          image?.close();
+          throw new DOMException("Synthetic decode failure", "InvalidStateError");
+        }
         return image;
       },
     });
     return { release, width: () => image?.width };
-  });
+  }, fail);
 }

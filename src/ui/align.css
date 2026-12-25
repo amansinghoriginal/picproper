@@ -37,7 +37,7 @@ main.editing {
 }
 
 @media (min-width: 761px) and (min-height: 560px) {
-  .workspace:not(.gallery) {
+  .workspace[data-fits] {
     position: sticky;
     top: 1rem;
     align-self: start;

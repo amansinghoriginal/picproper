@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { enlargeText, tabTo } from "./accessibility";
 import { jpegChart, png } from "./charts";
 import { gridChart } from "./gridChart";
 import { readMatchingSheet } from "./phone";
+import { stallDecode } from "./printTest";
 import { openPrivate, root, subpath } from "./privacy";
 
 test.use({ hasTouch: true });
@@ -11,6 +13,30 @@ test.use({ hasTouch: true });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 const picker = (page: Page) => page.locator("input[type=file]");
 const thumbnails = (page: Page) => page.getByRole("list", { name: "Photos" }).locator("canvas");
+
+for (const target of ["Open Photo 1", "Remove photo 3", "Help"]) {
+  test(`late gallery failure keeps a visible focus target after tabbing to ${target}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.goto(root);
+    await expect(button(page, "Choose a photo")).toBeEnabled();
+    if (target === "Open Photo 1") await enlargeText(page);
+    await picker(page).setInputFiles([png(1), png(2)]);
+    await expect(button(page, "Add photos")).toBeEnabled();
+    const gate = await stallDecode(page, true);
+    await picker(page).setInputFiles(png(3));
+    await expect.poll(() => gate.evaluate((probe) => probe.width())).toBe(96);
+    const control = button(page, target);
+    await tabTo(page, control);
+    await gate.evaluate((probe) => probe.release());
+    await expect(page.getByRole("alert")).toContainText("File 1:");
+    const expected =
+      target === "Remove photo 3" ? page.getByRole("heading", { name: "Your photos" }) : control;
+    await expect(expected).toBeFocused();
+    await expect(expected).toBeInViewport();
+  });
+}
 
 test("limits apply at selection, not on resize; a phone can still open every photo", async ({
   page,

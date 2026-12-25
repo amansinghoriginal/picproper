@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { type Download, expect, type Page, test } from "@playwright/test";
+import { enlargeText, tabTo } from "./accessibility";
 import { marker, png } from "./charts";
 import { alignSquareChart, stallDecode } from "./printTest";
 import { openPrivate, root, subpath, watchDownloadUrls } from "./privacy";
@@ -182,6 +183,54 @@ test("one or all individual files ignore print copies, with separate saves for b
   await simulatePagehide();
   expect(await urls.evaluate((active) => active.size)).toBe(0);
   await close();
+});
+
+test("Save all keeps keyboard focus through failed verification and a successful retry", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto(root);
+  await expect(button(page, "Choose a photo")).toBeEnabled();
+  await select(page, 3);
+  await enlargeText(page);
+  await page.getByRole("radio", { name: "Individual" }).check();
+  const all = button(page, "Save all 3 photos");
+  await expect(all).toBeEnabled();
+  await tabTo(page, all);
+  const received: Download[] = [];
+  page.on("download", (file) => received.push(file));
+  for (const fail of [true, false]) {
+    const gate = await stallDecode(page, fail);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => gate.evaluate((probe) => probe.width())).toBe(600);
+    await expect(page.getByRole("status")).toHaveText("Checking all photos…");
+    await expect(all).toBeDisabled();
+    await expect(all).toBeFocused();
+    await expect(all).toBeInViewport();
+    await page.keyboard.press("Enter");
+    await gate.evaluate((probe) => probe.release());
+    await expect(all).toBeEnabled();
+    await expect(all).toBeFocused();
+    await expect(all).toBeInViewport();
+    if (fail) {
+      await expect(page.getByRole("alert")).toContainText("Couldn’t verify all photos");
+      await expect(all).toHaveAccessibleDescription(/Try again or save each photo separately/);
+      expect(received).toHaveLength(0);
+    }
+  }
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("3 downloads requested");
+  await expect.poll(() => received.length).toBe(3);
+  const photos = new Map([
+    ["2x2-1", A],
+    ["2x2-3", B],
+    ["2x2-4", C],
+  ]);
+  for (const [name, colors] of photos) {
+    const file = received.find((item) => item.suggestedFilename() === `picproper-${name}.png`);
+    if (!file) throw new Error(`Missing ${name}`);
+    checkPhoto(await read(file, name), colors);
+  }
 });
 
 test("the selected output stays marked after keyboard focus leaves the group", async ({

@@ -3,6 +3,7 @@ import { type Age, printTile, reviewPrompts, usPassportPrint } from "../profiles
 import type { Photo, PhotoSession } from "../session/PhotoSession";
 import { type Review as ReviewState, reviewWarnings } from "../session/Review";
 import { Adjust, Guides, Measurements } from "./Framing";
+import { watchWorkspace } from "./focus";
 import { Pan } from "./Pan";
 import "./review.css";
 
@@ -139,7 +140,7 @@ export function Review({
         </h1>
         <p id="review-reminder">{reviewPrompts[age]}</p>
       </div>
-      <div className="workspace review-workspace">
+      <div className="workspace review-workspace" ref={watchWorkspace}>
         <CropView review={review} inspect={inspect} guides={adjust && guides} />
         <div className="review-tools">
           <button
