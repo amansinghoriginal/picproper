@@ -188,6 +188,9 @@ test("Help and About work in the offline editor without requests or losing point
   await checkHelp(dialog);
   await checkSource(dialog);
   expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(
+    await dialog.getByRole("region").evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
   await check();
   await page.keyboard.press("Escape");
   await expect(help).toBeFocused();

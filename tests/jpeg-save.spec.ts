@@ -176,19 +176,26 @@ test("format changes discard delayed verification and cancel a pending Save all"
 test("a failed JPEG never falls back to PNG and copy changes replace the verified file", async ({
   context,
 }) => {
-  const { page, close } = await openPrivate(context, root);
+  const { page, check, close } = await openPrivate(context, root);
   const urls = await watchDownloadUrls(page);
   await select(page);
-  await page.evaluate((tag) => {
-    const decode = window.createImageBitmap;
-    window.createImageBitmap = async () => {
-      window.createImageBitmap = decode;
-      throw new Error(tag);
-    };
-  }, marker);
+  const downloads: Download[] = [];
+  page.on("download", (item) => downloads.push(item));
+  const verification = await stallDecode(page, true);
   await format(page).selectOption("JPEG");
+  // Give only full-sheet preparation the longer budget, not the error UI.
+  await expect
+    .poll(() => verification.evaluate((gate) => gate.decoded()), { timeout: 15_000 })
+    .toEqual({ type: "image/jpeg", width: 1800, height: 1200 });
+  await expect(button(page, "Save JPEG")).toBeDisabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await verification.evaluate((gate) => gate.release());
   await expect(page.getByRole("alert")).toContainText("Couldn’t verify the JPEG");
+  await expect(format(page)).toHaveValue("JPEG");
   await expect(page.getByRole("button", { name: /Save (PNG|JPEG)/ })).toHaveCount(0);
+  expect(await urls.evaluate((active) => active.size)).toBe(0);
+  expect(downloads).toEqual([]);
+  await check();
   await button(page, "Try again").click();
   const original = page.waitForEvent("download");
   await button(page, "Save JPEG").click();
@@ -205,4 +212,5 @@ test("a failed JPEG never falls back to PNG and copy changes replace the verifie
   await button(page, "Start over · Remove all photos").click();
   expect(await urls.evaluate((active) => active.size)).toBe(0);
   await close();
+  expect(downloads).toHaveLength(2);
 });

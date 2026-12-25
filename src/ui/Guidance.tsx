@@ -79,21 +79,22 @@ export function Footer({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const contents = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState<"Help" | "Privacy">();
   const [checked, setChecked] = useState<boolean>();
   const offline = open === "Privacy" ? checked : offlineAtStartup;
   useLayoutEffect(() => {
-    if (!open || !dialog.current) return;
+    if (!open || !dialog.current || !contents.current) return;
     dialog.current.showModal();
-    dialog.current.scrollTop = 0;
+    contents.current.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
   }, [open]);
   useLayoutEffect(() => {
     // A late status can wrap onto several lines above an already focused control.
     if (open !== "Privacy" || checked === undefined) return;
     const focused = document.activeElement;
-    if (focused && focused !== heading.current && dialog.current?.contains(focused))
+    if (focused && contents.current?.contains(focused))
       focused.scrollIntoView({ block: "nearest" });
   }, [open, checked]);
   useEffect(() => {
@@ -163,36 +164,47 @@ export function Footer({
         <h2 ref={heading} id="guide-heading" tabIndex={-1}>
           {open ?? "Privacy"}
         </h2>
-        {open === "Help" ? (
-          <>
-            <Help />
-            <details>
-              <summary>About PicProper</summary>
-              <About source={buildSource}>
-                {import.meta.env.DEV ? (
-                  <p>The built app’s About page includes full licenses and notices.</p>
-                ) : (
-                  <div ref={attachNotices} />
-                )}
-              </About>
-            </details>
-          </>
-        ) : (
-          <Privacy key={open}>
-            <p aria-live="polite">
-              {import.meta.env.DEV
-                ? "Development server: live updates use the network. Use the built app for offline access."
-                : offline === undefined
-                  ? "Checking offline access…"
-                  : offline
-                    ? "Ready to reopen offline in this browser. If storage is cleared, reopen online to restore the app."
-                    : "Offline reopening unavailable. Keep this tab open. After saving, reopen online with site storage enabled to try again."}
-            </p>
-          </Privacy>
-        )}
-        <button type="button" className="secondary" onClick={() => dialog.current?.close()}>
-          Close
+        <button
+          type="button"
+          className="guide-close"
+          aria-label="Close"
+          title="Close"
+          onClick={() => dialog.current?.close()}
+        >
+          <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M5 5l14 14M19 5 5 19" />
+          </svg>
         </button>
+        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard readers need to scroll before the first disclosure. */}
+        <section ref={contents} aria-labelledby="guide-heading" tabIndex={0}>
+          {open === "Help" ? (
+            <>
+              <Help />
+              <details>
+                <summary>About PicProper</summary>
+                <About source={buildSource}>
+                  {import.meta.env.DEV ? (
+                    <p>The built app’s About page includes full licenses and notices.</p>
+                  ) : (
+                    <div ref={attachNotices} />
+                  )}
+                </About>
+              </details>
+            </>
+          ) : (
+            <Privacy key={open}>
+              <p aria-live="polite">
+                {import.meta.env.DEV
+                  ? "Development server: live updates use the network. Use the built app for offline access."
+                  : offline === undefined
+                    ? "Checking offline access…"
+                    : offline
+                      ? "Ready to reopen offline in this browser. If storage is cleared, reopen online to restore the app."
+                      : "Offline reopening unavailable. Keep this tab open. After saving, reopen online with site storage enabled to try again."}
+              </p>
+            </Privacy>
+          )}
+        </section>
       </dialog>
     </>
   );

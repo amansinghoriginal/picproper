@@ -2,7 +2,7 @@
 
 Use alerts and manual review. This costs maintainer time but needs no paid service or new integration with write access.
 
-**Owner only, before release:** Enable and test [private reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository). Verify the dependency graph, Dependabot alerts and notifications. These [GitHub features](https://docs.github.com/en/code-security/getting-started/github-security-features) are available on the free plan.
+**Owner only, before public distribution including an alpha:** Enable and test [private reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository). Verify the dependency graph, Dependabot alerts and notifications. These [GitHub features](https://docs.github.com/en/code-security/getting-started/github-security-features) are available on the free plan.
 
 ## Maintenance
 
@@ -15,11 +15,11 @@ Before adding automation, review cost, licensing and data access. Follow [GitHub
 
 ## Evidence for each release
 
-For hosted and offline copies, provide [GPL-3.0-only](../LICENSE) corresponding source and [third-party notices](architecture.md#publishing). Verify compatibility and redistribution rights, including conversions. Block publication on missing rights or evidence.
+For hosted and offline copies, provide [GPL-3.0-only](../LICENSE) corresponding source and [third-party notices](architecture.md#publishing). Verify compatibility and redistribution rights, including conversions. Block publication on missing rights or evidence. The [alpha rehearsal](testing.md#alpha-rehearsal) permits a local untagged draft, not redistribution. Only the broader photographic and real-device evaluation can wait for stable promotion; the public alpha still requires review, explicit approvals and a separate [hosting decision](hosting.md#owner-only-live-gates).
 
 Publish two records with the tested archive:
 
-- **Contents:** Start a [CycloneDX](https://cyclonedx.org/specification/overview/) JSON software bill of materials (SBOM) with [`npm sbom --sbom-format=cyclonedx`](https://docs.npmjs.com/cli/v11/commands/npm-sbom/). Check against the bundle, add non-npm assets and workflows, and separate build-only from shipped components. Record sources, versions or hashes, licenses and dependency relationships.
+- **Contents:** Start a [CycloneDX](https://cyclonedx.org/specification/overview/) JSON software bill of materials (SBOM) with [`npm sbom --sbom-format=cyclonedx`](https://docs.npmjs.com/cli/v11/commands/npm-sbom/). The alpha tool uses offline lockfile copies with the candidate version for npm’s required root identifier. This includes build and platform alternatives, not just shipped code. Compare `shippedNpm` against the bundle (only the [loader](dependencies.md#shipped-in-dist) ships from Rolldown), add non-npm assets and workflows, and separate build-only from shipped components. Record sources, versions or hashes, licenses and dependency relationships.
 - **Build:** Tie archive and file SHA-256 checksums to the tag, commit, builder, run, commands, pinned inputs and rule revisions. Unsigned [provenance](https://slsa.dev/spec/v1.2/build-provenance) helps trace mistakes but cannot authenticate the builder. Defer signing pending permission and verification review. Claim no [SLSA level](https://slsa.dev/spec/v1.2/build-track-basics).
 
 ## Notifying users
@@ -34,4 +34,4 @@ For covered manufacturers, Article 14 applies from 11 September 2026, including 
 
 ## Hypothetical fix
 
-An advisory matches the WebAssembly runtime in `v1.2.0`. Update the package and binary pins together. Test synthetic imports, manual fallback and privacy. After review and passing checks, squash merge. Follow the [release process](testing.md#release-process): tag `v1.2.1`, build once, test, archive evidence and draft notes. Wait for explicit maintainer approval. Deploy the published archive unchanged, verify checksums, privacy and the offline upgrade, then notify users.
+An advisory matches the WebAssembly runtime in `v1.2.0`. Update the package and binary pins together. Test synthetic imports, manual fallback and privacy. After review and passing checks, squash merge. Follow the [release process](testing.md#release-process): build `v1.2.1` once, test, archive evidence and draft notes. Obtain owner approval before tagging, publishing and separately deploying. Deploy the published archive unchanged, verify checksums, privacy and the offline upgrade, then notify users.

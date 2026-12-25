@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { BrowserContext } from "@playwright/test";
+import { type BrowserContext, expect } from "@playwright/test";
 import { observePrivacy } from "./observePrivacy";
 import { current } from "./staticFiles";
 
@@ -11,6 +11,20 @@ export function connectionAttempts(context: BrowserContext) {
     if (message.text() === "Connection attempt") attempts.push(message.text());
   });
   return attempts;
+}
+
+export async function checkHostedFile(url: string, dir: string, path: string, type: string) {
+  const response = await fetch(url + path, { redirect: "error", credentials: "omit" });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")?.split(";")[0], `MIME: ${path}`).toBe(
+    type.split(";")[0],
+  );
+  expect(response.headers.get("cache-control"), `cache: ${path}`).toBe("max-age=600");
+  expect(response.headers.has("content-security-policy")).toBe(false);
+  expect(response.headers.has("service-worker-allowed")).toBe(false);
+  expect(response.headers.has("set-cookie")).toBe(false);
+  const bytes = readFileSync(`${dir}/${path || "index.html"}`);
+  expect(bytes.equals(new Uint8Array(await response.arrayBuffer())), `bytes: ${path}`).toBe(true);
 }
 
 // A real, stoppable host. Serve only the build files, uncached unless testing HTTP caching.
@@ -37,6 +51,8 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
   const control = {
     cacheControl: "no-store",
     contentTypes: new Map<string, string>(),
+    credentials: false,
+    withdrawn: false,
     corrupt: "",
     corruptions: 0,
     unavailable: "",
@@ -59,6 +75,12 @@ export async function serveBuild(base: string, observeIn?: BrowserContext) {
   }
   publish(current);
   const server = createServer((request, response) => {
+    if (request.headers.authorization || request.headers.cookie) control.credentials = true;
+    if (control.withdrawn) {
+      traffic.push("withdrawn");
+      response.writeHead(410, { "Cache-Control": "no-store", "Content-Type": "text/plain" }).end();
+      return;
+    }
     const url = request.url ?? "";
     const path = url === base ? "index.html" : url.slice(base.length);
     const expected = path === "sw.js" ? "text/javascript" : release.staticFiles.get(path);
