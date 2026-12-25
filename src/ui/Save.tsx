@@ -12,8 +12,14 @@ function status(file: ReturnType<typeof usePrintFile>, kind?: string) {
   if (file.error) return;
   if (file.busy) return "Checking all photos…";
   if (file.requested) {
-    const what = file.requested === 1 ? "Download" : `${file.requested} downloads`;
-    return `${what} requested. Check your downloads.`;
+    const { id, count, photo } = file.requested;
+    const what = count === 1 ? "Download" : `${count} downloads`;
+    // Replace only the message, even when the same photo is requested again.
+    return (
+      <span key={id}>
+        {what} requested{photo ? ` for photo ${photo}` : ""}. Check your downloads.
+      </span>
+    );
   }
   if (!file.ready) return "Checking the print file…";
   const action = kind ? `Save this ${kind}` : "Ready to save";
@@ -194,7 +200,12 @@ export function Save({
                     setPage(individual ? Math.floor(photo.start / 2) : queue.photos.indexOf(photo));
                   }}
                 />
-                <span>{label}</span>
+                <span>
+                  <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="m5 12 5 5L20 7" />
+                  </svg>
+                  {label}
+                </span>
               </label>
             ))}
           </div>
@@ -228,7 +239,7 @@ export function Save({
             Save all {count} photos
           </button>
         )}
-        <p className="file-note" role="status">
+        <p className="file-note" role="status" aria-atomic="true">
           {status(file, count > 1 ? kind : undefined)}
         </p>
         {file.separate.length > 0 && (

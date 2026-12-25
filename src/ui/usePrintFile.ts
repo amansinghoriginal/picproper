@@ -4,7 +4,7 @@ import { printSheet, renderSheet } from "../core/render";
 import { printTile } from "../profiles/usPassportPrint";
 import type { PrintQueue } from "../session/PrintQueue";
 
-type File = { png: VerifiedPng; name: string };
+type File = { png: VerifiedPng; name: string; photo?: number };
 
 function output(queue: PrintQueue, individual: boolean) {
   // Reuse verified individual files for Save all. Never cache sheets by copy count.
@@ -16,7 +16,7 @@ function output(queue: PrintQueue, individual: boolean) {
       const previous = tiles.get(index);
       if (previous) return previous;
       const png = await encodePng(photo.approval.tile, signal);
-      const file = { png, name: `picproper-2x2-${photo.number}.png` };
+      const file = { png, name: `picproper-2x2-${photo.number}.png`, photo: photo.number };
       if (!signal.aborted && queue.current()) tiles.set(index, file);
       return file;
     }
@@ -37,7 +37,7 @@ export function usePrintFile(queue: PrintQueue, individual: boolean, index: numb
     urls: Map<File, string>;
   }>();
   const [error, setError] = useState<string>();
-  const [requested, setRequested] = useState(0);
+  const [requested, setRequested] = useState<{ id: number; count: number; photo?: number }>();
   const [separate, setSeparate] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState<() => void>();
@@ -54,7 +54,7 @@ export function usePrintFile(queue: PrintQueue, individual: boolean, index: numb
     setRetry(undefined);
     setError(undefined);
     setBusy(false);
-    setRequested(0);
+    setRequested(undefined);
     setSeparate([]);
 
     async function show(canvas: HTMLCanvasElement) {
@@ -113,7 +113,11 @@ export function usePrintFile(queue: PrintQueue, individual: boolean, index: numb
         link.click();
       }
       setError(undefined);
-      setRequested(files.length);
+      setRequested((previous) => ({
+        id: (previous?.id ?? 0) + 1,
+        count: files.length,
+        photo: files.length === 1 ? files[0]?.photo : undefined,
+      }));
     } catch {
       setError("Couldn’t start the download. Try saving again.");
     }

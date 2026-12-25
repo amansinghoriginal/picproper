@@ -156,19 +156,62 @@ test("one or all individual files ignore print copies, with separate saves for b
   );
   expect(await attempts.jsonValue()).toEqual([1, 3, 4].map((n) => `picproper-2x2-${n}.png`));
   await page.getByText(/Save separately/).click();
+  const announcements = await page.getByRole("status").evaluateHandle((region) => {
+    const updates: (string | null)[] = [];
+    new MutationObserver(() => updates.push(region.textContent)).observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return updates;
+  });
   for (const [number, photo] of [
     [3, B],
     [4, C],
+    [4, C],
   ] as const) {
     const next = page.waitForEvent("download");
-    await button(page, `Save photo ${number}`).click();
+    await button(page, `Save photo ${number}`).press("Enter");
     checkPhoto(await read(await next, `2x2-${number}`), photo);
   }
+  expect(await announcements.jsonValue()).toEqual(
+    [3, 4, 4].map((number) => `Download requested for photo ${number}. Check your downloads.`),
+  );
   expect(await urls.evaluate((active) => active.size)).toBe(3);
   await check();
   await simulatePagehide();
   expect(await urls.evaluate((active) => active.size)).toBe(0);
   await close();
+});
+
+test("the selected output stays marked after keyboard focus leaves the group", async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  if (browserName === "chromium") {
+    await page.emulateMedia({ forcedColors: "active" });
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+  }
+  await page.goto(root);
+  await expect(button(page, "Choose a photo")).toBeEnabled();
+  await select(page, 2);
+  const sheets = page.getByRole("radio", { name: "Print sheets" });
+  const single = page.getByRole("radio", { name: "Individual" });
+  const tab = process.platform === "darwin" && browserName === "webkit" ? "Alt+Tab" : "Tab";
+  for (const [checked, other] of [
+    [sheets, single],
+    [single, sheets],
+  ] as const) {
+    if (checked === single) await sheets.press("ArrowRight");
+    await expect(checked).toBeChecked();
+    await expect(save(page)).toBeEnabled();
+    await checked.press(tab);
+    await expect(save(page)).toBeFocused();
+    await expect(page.locator("label").filter({ has: checked }).locator("svg")).toBeVisible();
+    await expect(page.locator("label").filter({ has: other }).locator("svg")).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  }
 });
 
 test("changing counts and output invalidates work even with identical approvals", async ({
