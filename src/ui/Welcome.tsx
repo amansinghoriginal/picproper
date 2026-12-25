@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ages, photoTips } from "../profiles/usPassportPrint";
 import { PhotoSession } from "../session/PhotoSession";
+import { Align } from "./Align";
 import mark from "./mark.svg";
 import { Portrait } from "./Portrait";
 
@@ -52,22 +53,9 @@ export function Welcome() {
         </span>
       </header>
 
-      <main>
+      <main className={photo ? "editing" : undefined}>
         {photo ? (
-          <>
-            <div className="intro">
-              <h1>Your photo</h1>
-              <p>Check that the whole head is in view and the face is in focus.</p>
-            </div>
-            <div
-              className="preview"
-              role="img"
-              aria-label="Selected photo"
-              ref={(node) => {
-                if (node) node.replaceChildren(photo.preview);
-              }}
-            />
-          </>
+          <Align key={photo.id} photo={photo} session={session} pending={pending} />
         ) : (
           <>
             <div className="intro">
@@ -127,7 +115,7 @@ export function Welcome() {
           />
           <button
             type="button"
-            className="choose"
+            className={photo ? "secondary replace" : "choose"}
             disabled={!ready}
             ref={choose}
             onClick={() => picker.current?.click()}
