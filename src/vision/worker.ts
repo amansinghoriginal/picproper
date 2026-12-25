@@ -1,6 +1,6 @@
 import { env, InferenceSession, Tensor } from "picproper-ort";
 import type { Size } from "../core/geometry";
-import { extract, input, oneFace, square } from "./landmarks";
+import { extract, extraFaces, input, oneFace, square } from "./landmarks";
 
 async function run<T>(
   session: InferenceSession,
@@ -33,10 +33,11 @@ async function initialize(wasm: ArrayBuffer, detector: ArrayBuffer, mesh: ArrayB
   const detect = await create(detector);
   const landmarks = await create(mesh);
 
-  const locate = (image: ImageData) =>
+  const locate = (image: ImageData, finalCrop = false) =>
     run(detect, 128, input(image, square(image), 128), ({ classificators, regressors }) => {
       if (!classificators || !regressors) throw new Error("Detector outputs");
-      return oneFace(image, classificators.data, regressors.data);
+      const decide = finalCrop ? extraFaces : oneFace;
+      return decide(image, classificators.data, regressors.data);
     });
   const suggest = (image: ImageData, original: Size, region: ReturnType<typeof square>) =>
     run(landmarks, 256, input(image, region, 256), ({ Identity, Identity_1 }) => {
@@ -51,8 +52,9 @@ async function initialize(wasm: ArrayBuffer, detector: ArrayBuffer, mesh: ArrayB
   await suggest(blank, blank, square(blank));
   self.onmessage = async ({ data: { id, image, original } }) => {
     try {
-      const region = await locate(image);
-      const result = region && (await suggest(image, original, region));
+      const region = await locate(image, !original);
+      const result =
+        region && typeof region !== "string" ? await suggest(image, original, region) : region;
       self.postMessage({ id, result });
     } catch {
       self.postMessage(null);

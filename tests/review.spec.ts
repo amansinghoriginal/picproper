@@ -37,6 +37,7 @@ test("review shows original pixels, optional checks and an accessible 100% view"
   });
   await button(page, "Confirm four points").tap();
   await expect(page.getByRole("heading", { name: "Review your crop" })).toBeFocused();
+  await expect(page.locator(".prompt")).toContainText("both eyes open");
   const pixels = await tile(page).evaluate((canvas: HTMLCanvasElement) => {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Missing crop");
@@ -59,6 +60,9 @@ test("review shows original pixels, optional checks and an accessible 100% view"
   await page.getByText("Measurements and checks").tap();
   await expect(page.getByText(/Checked: all points/)).toBeVisible();
   await expect(page.getByText(/Not checked: sharpness/)).toBeVisible();
+  await expect(page.getByText(/Not checked: sharpness/)).toContainText(
+    "other people, head turns, expression, glasses, obstructions or likeness",
+  );
   await expect(page.getByText("Eye band: In range")).toBeVisible();
   await button(page, "Use this photo").tap();
   await button(page, "Back to review").tap();
@@ -123,13 +127,27 @@ test("one override covers all warnings, not a new age, mark or photo", async ({ 
   await expect(page.getByText(/Too little space/)).toBeVisible();
   await expect(page.getByText(/larger original/)).toBeVisible();
   await expect(decision(page)).toHaveCount(1);
+  await expect(decision(page)).toHaveAccessibleDescription(
+    /may be rejected.*Too little space.*larger original/,
+  );
   await button(page, "Use anyway").click();
   await button(page, "Back to review").click();
   await expect(page.getByText(/selected despite warnings/)).toBeVisible();
   await expect(decision(page)).toHaveCount(0);
   await page.getByText("Photo tips · Adult").click();
+  await expect(page.getByText(/still looks like the applicant/)).toBeVisible();
+  await expect(page.getByText(/religious or medical head covering/)).toContainText(
+    "measure to the skull",
+  );
+  await expect(page.getByText(/documentation requirements/)).toContainText(
+    "doesn’t need your reasons or documents",
+  );
+  await page.getByRole("radio", { name: "Child" }).check();
+  await expect(page.locator(".prompt")).toContainText("child faces forward");
+  await expect(button(page, "Use anyway")).toBeEnabled();
   await page.getByRole("radio", { name: "Baby" }).check();
   await expect(page.getByText(/Closed eyes/)).toBeVisible();
+  await expect(page.locator(".prompt")).toContainText("eyes can be closed");
   await button(page, "Use anyway").click();
   await button(page, "Back to review").click();
   await button(page, "Edit points").click();

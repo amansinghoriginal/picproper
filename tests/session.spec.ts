@@ -218,6 +218,52 @@ test("approval binds the checked pixels to the current photo, framing and guidan
   });
 });
 
+test("a stale crop check cannot change a later manual decision", async ({ page }) => {
+  const result = await page.evaluate(
+    async (bytes) => {
+      let release = () => {};
+      let checks = 0;
+      const session = new window.sessionModule.PhotoSession(async () => {
+        if (++checks === 2) throw new Error("Unavailable");
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return { warnings: ["Obsolete"], unavailable: [] };
+      });
+      await session.select(new Blob([new Uint8Array(bytes)]));
+      session.place("leftEye", { x: 350, y: 400 });
+      session.place("rightEye", { x: 650, y: 400 });
+      session.place("crown", { x: 500, y: 200 });
+      session.place("chin", { x: 500, y: 700 });
+      session.confirmMarks();
+      const first = session.snapshot().photo;
+      if (!first) throw new Error("Missing photo");
+      await session.withOriginal(first, () => {});
+      const early = session.approve(first, "use") || session.approve(first, "override");
+      session.adjust({ horizontal: 3 });
+      const next = session.snapshot().photo;
+      if (!next) throw new Error("Missing revision");
+      await session.withOriginal(next, () => {});
+      const selected = session.approve(next, "use");
+      release();
+      await session.withOriginal(first, () => {});
+      return {
+        early,
+        checks,
+        unavailable: session.snapshot().photo?.review?.checks?.unavailable,
+        selected: selected && session.isApproved(selected),
+      };
+    },
+    [...png(1, 1000, 1000).buffer],
+  );
+  expect(result).toEqual({
+    early: undefined,
+    checks: 2,
+    unavailable: ["optional photo checks"],
+    selected: true,
+  });
+});
+
 test("approvals follow import order, not review order, and cannot cross photos", async ({
   page,
 }) => {

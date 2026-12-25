@@ -6,9 +6,11 @@ import { maxCopies } from "./PrintQueue";
 import {
   type Approval,
   automatic,
+  type CropChecks,
   display,
   type Framing,
   type Review,
+  reviewWarnings,
   startReview,
 } from "./Review";
 
@@ -99,6 +101,7 @@ function freezeItem(item: Item) {
 }
 
 export class PhotoSession {
+  #checkCrop?: (tile: ImageData) => Promise<CropChecks>;
   #state = empty;
   #listeners = new Set<() => void>();
   #sources = new Map<number, PhotoSource>();
@@ -108,6 +111,10 @@ export class PhotoSession {
   #active?: { id: number; image: ImageBitmap };
   #selection = 0;
   #idle = Promise.resolve();
+
+  constructor(checkCrop?: (tile: ImageData) => Promise<CropChecks>) {
+    this.#checkCrop = checkCrop;
+  }
 
   snapshot = () => this.#state;
 
@@ -277,7 +284,21 @@ export class PhotoSession {
     try {
       const tile = await this.withOriginal(photo, (image) => renderTile(image, review.crop));
       if (!tile || this.#state.photo?.review !== review) return;
-      result = { ...review, pixels: display(tile) };
+      // Publish pixels and findings together. A pending check cannot be approved.
+      let checks: CropChecks | undefined;
+      if (this.#checkCrop) {
+        try {
+          const { warnings, unavailable } = await this.#checkCrop(tile);
+          checks = Object.freeze({
+            warnings: Object.freeze([...warnings]),
+            unavailable: Object.freeze([...unavailable]),
+          });
+        } catch {
+          checks = { warnings: [], unavailable: ["optional photo checks"] };
+        }
+        if (this.#state.photo?.review !== review) return;
+      }
+      result = { ...review, pixels: display(tile), checks };
     } catch (error) {
       if (this.#state.photo?.review !== review) return;
       result = {
@@ -307,7 +328,7 @@ export class PhotoSession {
       review.approval
     )
       return;
-    const override = review.crop.findings.some((item) => item.severity === "warning");
+    const override = reviewWarnings(review).length > 0;
     if (override !== (decision === "override")) return;
     const approval = Object.freeze({
       id: photo.id,

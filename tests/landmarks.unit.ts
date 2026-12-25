@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { extract, input, oneFace, square } from "../src/vision/landmarks.ts";
+import { extract, extraFaces, input, oneFace, square } from "../src/vision/landmarks.ts";
 
 test("letterbox a portrait without stretching or mixing channels", () => {
   const data = new Uint8ClampedArray(64 * 128 * 4);
@@ -50,9 +50,30 @@ test("unrotate corner means and chin into original pixels without guessing a cro
     rightEye: { x: 480, y: 660 },
     chin: { x: 280, y: 760 },
   });
+
   assert.equal(project(0), null);
   for (const y of [NaN, 0, 800]) {
     mesh[152 * 3 + 1] = y;
     assert.equal(project(3), null);
   }
+});
+
+test("a weak, clipped or duplicate detection is not an extra-face warning", () => {
+  const scores = new Float32Array(896).fill(-10);
+  const boxes = new Float32Array(896 * 16);
+  const decide = () => extraFaces({ width: 600, height: 600 }, scores, boxes);
+  assert.equal(decide(), "uncertain");
+  scores.set([3, 2]);
+  boxes.set([28, 60, 40, 40, 20, 52, 36, 52]);
+  boxes.set([29, 61, 40, 40, 21, 53, 37, 53], 16);
+  assert.equal(decide(), "single");
+  boxes.set([92, 60, 40, 40, 84, 52, 100, 52], 16);
+  assert.equal(decide(), "multiple");
+  scores[1] = 0.49;
+  assert.equal(decide(), "uncertain");
+  scores[1] = 2;
+  boxes[16] = 108;
+  assert.equal(decide(), "uncertain");
+  scores[1] = NaN;
+  assert.equal(decide(), "uncertain");
 });

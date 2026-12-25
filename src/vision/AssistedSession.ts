@@ -1,5 +1,6 @@
 import type { Mark } from "../core/geometry";
 import { type Photo, PhotoSession } from "../session/PhotoSession";
+import type { CropChecks } from "../session/Review";
 import type { LandmarkWorker } from "./client";
 import type { Suggestion } from "./landmarks";
 
@@ -9,8 +10,12 @@ export class AssistedSession extends PhotoSession {
   // The preview survives point edits, but not removal or replacement.
   #initial = new WeakMap<HTMLCanvasElement, Suggestion | null>();
 
-  constructor(worker: LandmarkWorker, changed: () => void) {
-    super();
+  constructor(
+    worker: LandmarkWorker,
+    changed: () => void,
+    checkCrop: (tile: ImageData) => Promise<CropChecks>,
+  ) {
+    super(checkCrop);
     this.#worker = worker;
     this.subscribe(() => {
       const { photo, pending } = this.snapshot();

@@ -2,9 +2,31 @@ export const ages = ["Adult", "Child", "Baby"] as const;
 export type Age = (typeof ages)[number];
 
 export const photoTips: Record<Age, string> = {
-  Adult: "Look straight at the camera with both eyes open and a neutral expression.",
-  Child: "Keep both eyes open and make sure no one else is in the photo.",
-  Baby: "Closed eyes are OK for babies. Keep hands, toys and pacifiers out of the photo.",
+  Adult: "Look straight ahead with both eyes open. Aim for a neutral expression and closed mouth.",
+  Child: "Aim for a neutral expression with both eyes open, mouth closed and no one else in view.",
+  Baby: "Closed eyes and a slight tilt are OK for babies. Keep hands, toys and pacifiers out of view.",
+};
+
+export const reviewPrompts: Record<Age, string> = {
+  Adult: "Check for one clear face, looking straight ahead with both eyes open.",
+  Child: "Check that the child faces forward, eyes open, with no one else in view.",
+  Baby: "Only the baby should be visible. The eyes can be closed.",
+};
+
+export const photoAdvice = [
+  "Use a sharp, unaltered color photo from the last six months. Check that it still looks like the applicant and shows no one else.",
+  "Face the camera against a plain white or off-white background. Check for shadows on the face and background.",
+  "Remove glasses unless medically exempt. For a religious or medical head covering, allow room for it but measure to the skull. Keep the full face visible.",
+  "Check the State Department’s documentation requirements for exceptions. PicProper doesn’t need your reasons or documents.",
+  "For U.S. paper applications, not online renewal. PicProper is independent of the State Department and can’t guarantee acceptance.",
+];
+
+export const warningText = {
+  "head-size": "Zoom until the head measures 1 to 1⅜ inches, from chin to crown.",
+  headroom: "Too little space above the head. Move the photo down or zoom out.",
+  "horizontal-offset": "Move the photo left or right to center the face.",
+  roll: "Rotate the photo to level the eyes.",
+  resolution: "Fewer than 600 source pixels across. Zoom out or choose a larger original.",
 };
 
 export const usPassportPrint = {

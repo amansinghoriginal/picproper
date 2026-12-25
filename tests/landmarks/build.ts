@@ -9,6 +9,10 @@ import { cases } from "../evaluation/cases";
 import { release } from "../staticFiles";
 
 export const samples = [...cases()].filter((sample) => sample.suggestion !== undefined);
+const colorControl = [...cases()].filter(
+  (sample) =>
+    sample.split === "calibration" && sample.age === "Adult" && sample.variant === "color",
+);
 
 async function drawings(browser: Browser) {
   // Rasterize before the fixture starts. Its policy allows neither SVG data
@@ -32,7 +36,10 @@ async function drawings(browser: Browser) {
         }
         return drawings;
       },
-      samples.map(({ split, age, variant, svg }) => ({ name: `${split} ${age} ${variant}`, svg })),
+      [...samples, ...colorControl].map(({ split, age, variant, svg }) => ({
+        name: `${split} ${age} ${variant}`,
+        svg,
+      })),
     );
   } finally {
     await page.close();
