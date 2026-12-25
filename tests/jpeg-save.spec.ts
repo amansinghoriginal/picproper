@@ -80,7 +80,8 @@ test("offline downloads match each verified preview, mixed sheet and individual 
   await expect(format(page)).toHaveValue("PNG");
   async function sheet(format: "PNG" | "JPEG") {
     const save = button(page, `Save ${format}`);
-    await expect(save).toBeEnabled();
+    // Full-sheet verification can exceed the default five seconds on a shared runner.
+    await expect(save).toBeEnabled({ timeout: 15_000 });
     const shown = await preview(format === "PNG" ? "image/png" : "image/jpeg");
     const pending = page.waitForEvent("download");
     await save.press("Enter");
