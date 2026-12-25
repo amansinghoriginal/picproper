@@ -20,6 +20,8 @@ To work offline later, open the **Privacy** shield and check for **Ready to reop
 
 If offline reopening is unavailable, keep the current tab open until you’ve saved your files. Reopen online with site storage enabled to try again. Clearing site data, private browsing or storage pressure can remove offline access.
 
+To pick up an update, save your work, close every PicProper tab and window, then open the app online. That visit may still use the previous version while the update is checked. Close and reopen once more to use a completed update. PicProper never reloads an editor for you. Offline copies can’t receive fixes until they reconnect.
+
 PicProper is independent of the U.S. Department of State. Check the [official photo requirements](https://travel.state.gov/en/passports/apply/help/photos.html) before applying.
 
 ## Run locally

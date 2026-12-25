@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
+import { usPassportPrint } from "./src/profiles/usPassportPrint.ts";
 
 function digest(data: Buffer | string) {
   return createHash("sha256").update(data).digest("base64");
@@ -53,11 +54,13 @@ export default defineConfig({
           type,
           hash: digest(readFileSync(join(dir, path))),
         }));
-        const version = digest(JSON.stringify(assets));
+        const { id, version: revision } = usPassportPrint;
+        const manifest = { profile: { id, revision }, model: null, assets };
+        const version = digest(JSON.stringify(manifest));
         const worker = readFileSync("tools/offline-worker.js", "utf8");
         writeFileSync(
           join(dir, "sw.js"),
-          `const build = ${JSON.stringify({ version, assets })};\n${worker}`,
+          `const build = ${JSON.stringify({ version, ...manifest })};\n${worker}`,
         );
       },
     },

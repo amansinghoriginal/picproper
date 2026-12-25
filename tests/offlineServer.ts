@@ -1,29 +1,60 @@
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { staticFiles } from "./staticFiles";
+import type { BrowserContext } from "@playwright/test";
+import { observePrivacy } from "./observePrivacy";
+import { current } from "./staticFiles";
+
+export function connectionAttempts(context: BrowserContext) {
+  const attempts: string[] = [];
+  context.on("console", (message) => {
+    if (message.text() === "Connection attempt") attempts.push(message.text());
+  });
+  return attempts;
+}
 
 // A real, stoppable host. Serve only the build files, with HTTP caching disabled.
-export async function serveBuild(base: string) {
-  const files = new Map(staticFiles);
-  files.set("sw.js", "text/javascript");
+export async function serveBuild(base: string, observeIn?: BrowserContext) {
+  let release = current;
+  // Firefox and WebKit do not expose every service worker request. Watch
+  // both its captured fetch and its blocked runtime APIs in privacy tests.
+  const observe = observeIn ? `(${observePrivacy})("");` : "";
+  await observeIn?.addInitScript(() => {
+    if (location.protocol === "about:") return;
+    const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    navigator.serviceWorker.register = (...args) => {
+      if (window.workerAudit?.ready) console.error("Connection attempt");
+      return register(...args);
+    };
+    const signals = new BroadcastChannel("worker-privacy");
+    signals.onmessage = ({ data }) => {
+      // A waiting worker's startup signals can arrive after selection opens.
+      if (data.at >= window.workerAudit?.readyAt) console.error(data.category);
+    };
+  });
   const control = {
     corrupt: "",
+    corruptions: 0,
     unavailable: "",
     failures: 0,
     stall: "",
     stallStatus: 0,
     stalled: 0,
     pending: 0,
-    worker: readFileSync("dist/sw.js", "utf8"),
+    worker: "",
     requests: 0,
     scriptChecks: 0,
   };
+  function publish(build: typeof current) {
+    release = build;
+    control.worker = `${observe}\n${readFileSync(`${build.dir}/sw.js`, "utf8")}\n${observe}`;
+  }
+  publish(current);
   const server = createServer((request, response) => {
     control.requests++;
     const url = request.url ?? "";
     const path = url === base ? "index.html" : url.slice(base.length);
-    const type = files.get(path);
+    const type = path === "sw.js" ? "text/javascript" : release.staticFiles.get(path);
     if (request.method !== "GET" || !url.startsWith(base) || !type) {
       response.writeHead(404).end();
       return;
@@ -45,8 +76,9 @@ export async function serveBuild(base: string) {
       }
       return;
     }
-    const file = path === "sw.js" ? control.worker : readFileSync(`dist/${path}`);
+    const file = path === "sw.js" ? control.worker : readFileSync(`${release.dir}/${path}`);
     response.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
+    if (control.corrupt === path) control.corruptions++;
     response.end(control.corrupt === path ? "not a build asset" : file);
   });
   let port = 0;
@@ -65,5 +97,5 @@ export async function serveBuild(base: string) {
     await closed;
   }
   await start();
-  return { url: `http://127.0.0.1:${port}${base}`, start, stop, control };
+  return { url: `http://127.0.0.1:${port}${base}`, start, stop, publish, control };
 }

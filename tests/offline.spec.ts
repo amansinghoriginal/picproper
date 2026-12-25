@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { marker, png } from "./charts";
-import { serveBuild } from "./offlineServer";
+import { observePrivacy } from "./observePrivacy";
+import { connectionAttempts, serveBuild } from "./offlineServer";
 import { alignSquareChart } from "./printTest";
 import { openPrivate, root, watchDownloadUrls } from "./privacy";
 import { readPrintPng } from "./readPrintPng";
@@ -128,8 +129,11 @@ for (const base of ["/", "/picproper/"]) {
     const kind = asset === mark ? "logo" : "stylesheet";
     test(`evicted ${kind} stalls at ${base} (${code || "no headers"}) without leaving requests open`, async ({
       context,
+      browserName,
     }) => {
-      const host = await serveBuild(base);
+      const host = await serveBuild(base, context);
+      await context.addInitScript(observePrivacy, "");
+      const attempts = connectionAttempts(context);
       try {
         const first = await context.newPage();
         await first.goto(host.url);
@@ -145,12 +149,17 @@ for (const base of ["/", "/picproper/"]) {
         expect(host.control.stalled).toBeGreaterThan(0);
         await expect(button(page, "Try 3 samples")).toBeEnabled();
         const requests = host.control.requests;
+        const checks = host.control.scriptChecks;
         await picker(page).setInputFiles(png());
         await expect(button(page, "Place left eye")).toBeFocused();
         expect(host.control.pending).toBe(0);
         await button(page, /start over/i).click();
         await status(page, false);
-        expect(host.control.requests).toBe(requests);
+        // WebKit can check the worker script independently after navigation.
+        // Explicit register(), update() and fetch calls must still fail here.
+        const browserChecks = browserName === "webkit" ? host.control.scriptChecks - checks : 0;
+        expect(host.control.requests).toBe(requests + browserChecks);
+        expect(attempts).toEqual([]);
         host.control.stall = "";
         await page.reload();
         await status(page, true);
@@ -194,6 +203,29 @@ async function evict(page: Page, path: string) {
   }, path);
   expect(removed).toBe(true);
 }
+
+test("browser script checks cannot hide an explicit update during editing", async ({
+  page,
+  context,
+}) => {
+  const host = await serveBuild("/", context);
+  await context.addInitScript(observePrivacy, "");
+  const attempts = connectionAttempts(context);
+  try {
+    await page.goto(host.url);
+    await status(page, true);
+    await picker(page).setInputFiles(png());
+    await expect(button(page, "Place left eye")).toBeFocused();
+    expect(attempts).toEqual([]);
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      await registration.update().catch(() => {});
+    });
+    expect(attempts).toEqual(["Connection attempt"]);
+  } finally {
+    await host.stop();
+  }
+});
 
 test("disabled site storage keeps manual editing and verification available", async ({ page }) => {
   await page.addInitScript(() => {
@@ -299,7 +331,9 @@ test("partial setup, corruption and eviction stay recoverable without background
       const cache = await caches.open((await caches.keys())[0] ?? "");
       return (await cache.keys()).map((request) => request.url);
     });
-    expect(keys.sort()).toEqual([...staticFiles.keys()].map((path) => host.url + path).sort());
+    expect(keys.sort()).toEqual(
+      [...staticFiles.keys(), "active-build.json"].map((path) => host.url + path).sort(),
+    );
   } finally {
     await host.stop();
   }

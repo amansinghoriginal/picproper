@@ -50,7 +50,7 @@ To reproduce the references, expand the quadrants without interpolation to 192 �
 
 ## Privacy checks
 
-After [local setup](../README.md#run-locally), run `npm run build` and `npx playwright test tests/privacy.spec.ts tests/photo.spec.ts tests/offline.spec.ts`. This serves `dist/`, not the development server. Use generated inputs only. Leave traces, screenshots and videos off. Never publish raw logs.
+After [local setup](../README.md#run-locally), run `npm run build` and `npx playwright test tests/privacy.spec.ts tests/photo.spec.ts tests/offline.spec.ts tests/updates.spec.ts`. This serves `dist/`, not the development server. Use generated inputs only. Leave traces, screenshots and videos off. Never publish raw logs.
 
 The [harness](../tests/privacy.ts) watches a fresh browser context before navigation. Allow only startup GETs for the document, built script, stylesheet, logo, manifest, service worker and its [known static files](../tests/staticFiles.ts) at the selected mount. Check the exact build filenames and resource types, not just the origin or a filename pattern. WebKit also reports the local Blob worker as an XHR; match that one URL to the worker actually started. Require an active service worker controller, compressor readiness and script URL revocation before editing. Once selection is enabled, allow no requests. Observe failures, sockets, policy violations, navigation changes, page errors and console output. Only Firefox’s fixed microtask warning on `DecompressionStream` construction is allowed, matched in full including the local URL.
 
@@ -62,7 +62,11 @@ Use `openPrivate(context, url, offline)` in a fresh context, exercise each new s
 
 Require empty file inputs, local and session storage, IndexedDB and cookies. Between snapshots, also flag `setItem`, opening databases or caches, cache writes and accessing the origin-private file system. Report failure categories, never captured values. The controls must reject an unapproved lookalike asset, a policy-blocked fetch, an exit beacon, a photo-dependent `beforeunload` write, transient URL and storage changes, logging and saved state.
 
-Require both sheet preparations to receive actual compressor results, the compressor to remain available during idle and termination on page exit. Separately stall compression, then reset or simulate page exit. Require termination without a worker reply, page retry or verification decode, followed by a successful new save. These local static-host tests do not verify live hosting. Repeat them with version changes and the model runtime when added, including interrupted updates and missing models. Never replace an active session.
+Require both sheet preparations to receive actual compressor results, the compressor to remain available during idle and termination on page exit. Separately stall compression, then reset or simulate page exit. Require termination without a worker reply, page retry or verification decode, followed by a successful new save.
+
+The [update rehearsal](../tests/updates.spec.ts) builds a second production bundle with a distinct script and title, switches the loopback host between builds and stops it for offline launches. Check both inventories independently during a pending update and only the activated inventory after closing both tabs. Verify a synthetic download, rollback, recovery after eviction, an interrupted body, corrupt script, failed cache write and incompatible model declaration. At both mounts damage a waiting set before activation and require the previous build to reopen offline. Separately remove the active script during an edit and require a second tab to show local recovery without requesting files or disturbing the edit. Distinguish browser checks of `sw.js` from app requests by observing explicit `update()` and worker network calls as well as host traffic. Repeat with real model assets and missing models when added. These local tests do not verify live hosting.
+
+Exercise WebKit’s `parsed` state and delayed `updatefound` separately. Expose the installer just after the check resolves and again in a separate run only after importing a photo. Only the startup case may stage assets. Also remove the fallback editor after losing a waiting release, reconnect and recover in the same window without clearing storage.
 
 ## Manual phone check
 
