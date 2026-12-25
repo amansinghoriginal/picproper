@@ -60,15 +60,10 @@
   fill: #ffab00;
 }
 
-.crop-feedback {
-  min-height: 2lh;
+.guide-key {
   text-align: center;
   font-size: 0.9375rem;
   text-wrap: balance;
-}
-
-.crop-feedback [role="alert"] {
-  color: #842421;
 }
 
 .review-tools {

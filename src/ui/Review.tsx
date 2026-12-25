@@ -193,27 +193,27 @@ export function Review({
             {guides ? "Hide guides" : "Show guides"}
           </button>
         )}
-        {(adjust || !pixels) && (
-          <div className="crop-feedback" id="crop-feedback">
-            {issue ? (
-              <p role="alert">
-                <strong>Error:</strong> {issue}
-              </p>
-            ) : !pixels ? (
-              <p role="status">Preparing crop…</p>
-            ) : (
-              guides && (
-                <p>
-                  Dashed: center and {usPassportPrint.preferences.minHeadroom * 100}% top margin.
-                  Solid: crown, eyes and chin.
-                </p>
-              )
-            )}
-          </div>
+        {adjust && guides && (
+          <p className="guide-key">
+            Dashed: center and {usPassportPrint.preferences.minHeadroom * 100}% top margin. Solid:
+            crown, eyes and chin. Stripes show gaps.
+          </p>
         )}
       </div>
       <div className="placement decision">
         {adjust && <Adjust framing={review.framing} session={session} />}
+        {/* Variable-height messages must not shift the next nudge or focused slider. */}
+        {issue ? (
+          <p role="alert" id="crop-feedback">
+            <strong>Error:</strong> {issue}
+          </p>
+        ) : (
+          !pixels && (
+            <p role="status" id="crop-feedback">
+              Preparing crop…
+            </p>
+          )
+        )}
         <div role="status" aria-atomic="true">
           {pixels && !warning && !approval && (
             <span className="visually-hidden">Crop ready for review.</span>

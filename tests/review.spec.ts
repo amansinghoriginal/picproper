@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { tabTo } from "./accessibility";
+import { enlargeText, tabTo } from "./accessibility";
 import { png } from "./charts";
 import { alignSquareChart, stallDecode } from "./printTest";
 import { subpath } from "./privacy";
@@ -51,6 +51,60 @@ async function editing(page: Page, ...points: (readonly [number, number])[]) {
 const gap = [0, 0, 0, 0];
 const red = [255, 0, 0, 255];
 const green = [0, 255, 0, 255];
+
+async function adjustSquare(page: Page) {
+  await open(page);
+  await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
+  await alignSquareChart(page);
+  await expect(tile(page)).toBeVisible();
+  await button(page, "Adjust framing").tap();
+}
+
+for (const [width, height] of [
+  [390, 844],
+  [320, 640],
+] as const) {
+  test(`repeated taps at the same spot keep moving down at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await adjustSquare(page);
+    const down = button(page, "Move down");
+    await down.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    const box = await down.boundingBox();
+    if (!box) throw new Error("Missing nudge");
+    const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
+    await tap();
+    await expect(page.getByRole("slider", { name: "Vertical" })).toHaveValue("6");
+    await expect(page.getByRole("slider", { name: "Horizontal" })).toHaveValue("0");
+    expect(await down.boundingBox()).toEqual(box);
+  });
+}
+
+test("enlarged keyboard focus stays in view across blocked, pending and ready framing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await adjustSquare(page);
+  await enlargeText(page);
+  await button(page, "Hide guides").tap();
+  const horizontal = page.getByRole("slider", { name: "Horizontal" });
+  await tabTo(page, horizontal);
+  const visible = async () => {
+    await expect(horizontal).toBeFocused();
+    await expect(horizontal).toBeInViewport({ ratio: 1 });
+  };
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
+  await visible();
+  const gate = await stallDecode(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByText("Preparing crop…")).toBeVisible();
+  await visible();
+  await gate.evaluate((probe) => probe.release());
+  await expect(tile(page)).toBeVisible();
+  await visible();
+});
 
 test("edge-to-edge phone crop stays live through nudges and reversals; only original pixels print", async ({
   page,
