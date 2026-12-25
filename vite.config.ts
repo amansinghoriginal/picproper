@@ -2,5 +2,8 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   base: "./",
-  build: { license: { fileName: "THIRD-PARTY-NOTICES.md" } },
+  build: {
+    modulePreload: { polyfill: false },
+    license: { fileName: "THIRD-PARTY-NOTICES.md" },
+  },
 });

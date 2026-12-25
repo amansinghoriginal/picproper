@@ -4,6 +4,8 @@
 
 React and React DOM render the interface and update the selected guidance in memory. React DOM brings Scheduler for coordinating rendering. All three use the MIT license (copyright Meta Platforms, Inc. and affiliates), compatible with GPL-3.0-only. Vite writes their full copyright and license notices to `THIRD-PARTY-NOTICES.md` in the build. Keep that file with the bundle.
 
+The single script needs no module-preload polyfill. Rolldown still emits a small [CommonJS loader](https://github.com/rolldown/rolldown/blob/v1.5.1/crates/rolldown/src/runtime/runtime-base.js) (`__commonJSMin`) for the packages above. Vite's generated notices omit virtual modules, so the build also copies [Rolldown's MIT notice](../public/ROLLDOWN-NOTICE.txt) from `public/`. Check it against `node_modules/rolldown/LICENSE` when updating the bundler.
+
 The logo, icons and synthetic portraits are original project SVGs. Text uses system fonts. The app loads its script, stylesheet and mark locally; following the GitHub link is a user-initiated navigation. There are no remote assets, model files or telemetry services.
 
 ## Build and verification only
