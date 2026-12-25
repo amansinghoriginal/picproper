@@ -24,6 +24,16 @@ Use [PhotoSession](../src/session/PhotoSession.ts) for one selection at a time. 
 
 `withOriginal(version, use)` serializes fresh full-size reads and closes the borrowed upright bitmap after the callback. Return derived results, never the bitmap itself. Obsolete reads resolve to `undefined`; handle current decode failures instead of falling back to preview pixels. Only a successful replacement releases the prior photo. `cancel()` abandons pending selection, while `reset()` releases the session, including on page exit. There are no photo URLs to revoke.
 
+## Print geometry
+
+[Geometry](../src/core/geometry.ts) uses continuous pixel coordinates from the top-left edge `(0, 0)` to the bottom-right edge `(width, height)`, with eyes named as pictured. Call `fitCrop({ source, marks, age })` with upright dimensions and source marks, not preview coordinates. It fits a frame automatically. Pass a `Frame` as the second argument to check an adjustment without silently moving it. The frame stores the source point at tile center, clockwise rotation in degrees and uniform scale in tile pixels per source pixel.
+
+Only `ok: true` provides a crop. Use `forward` directly as a canvas transform from upright source to tile and `mapPoint(inverse, point)` for the reverse direction. `output` contains the transformed marks. Measurements are in tile pixels except for clockwise `rollDegrees` and `sourceWidth` in source pixels; a positive horizontal offset is to the right. Findings use the [photo rules](photo-rules.md). Geometric coverage does not prove opacity: rendering must still check the pixels.
+
+At each rotation the [fitter](../src/core/fit.ts) solves simultaneous limits on scale and center from the four source edges and all marks. It prioritizes the official head range, then margins and source resolution. Within each set of limits it starts with level eyes and reduces correction toward zero. When seeking full resolution it samples the first 3° of residual tilt in 1/32° steps for every age, so competing limits can fit between whole degrees. Otherwise it uses 1° steps and always tries zero correction before relaxing the limits. This is a bounded search, not a continuous optimum.
+
+Pixel comparisons allow the same billionth of a pixel for floating-point error in the fitter and findings. Measurements stay unrounded. Unsuitable framing can trigger warnings; a missing corner or mark blocks the crop.
+
 ## Adding documents
 
 Start with one profile: `us/passport/print`. Age changes guidance, not U.S. print geometry. Keep measurements in their original units and support width and height independently.

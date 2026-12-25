@@ -4,7 +4,9 @@ Test the [user journey](product.md) and [privacy boundary](architecture.md), not
 
 ## Every pull request
 
-Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. The [welcome checks](../tests/welcome.spec.ts) exercise the production build at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction, reload and network observation. They track attempted requests, policy violations and console output from startup through selection, failed replacement, 61 seconds idle, reset and exit, and inspect storage, caches, cookies and URLs. The one allowed runtime warning is Firefox’s fixed microtask diagnostic on `DecompressionStream` construction, matched in full including the local URL.
+Keep the [automated checks](../.github/workflows/checks.yml) and extend them as each feature lands. `npm test` runs the [synthetic geometry tests](../tests/geometry.unit.ts) with Node’s built-in test runner (`npm run test:core`) before the browser suite.
+
+The [welcome checks](../tests/welcome.spec.ts) exercise the production build at both mount points, including responsive layout, keyboard and touch choices, automated accessibility checks, offline interaction, reload and network observation. They track attempted requests, policy violations and console output from startup through selection, failed replacement, 61 seconds idle, reset and exit, and inspect storage, caches, cookies and URLs. The one allowed runtime warning is Firefox’s fixed microtask diagnostic on `DecompressionStream` construction, matched in full including the local URL.
 
 The [photo checks](../tests/photo.spec.ts) exercise startup gating, a deliberately blocked image request, all eight JPEG and PNG orientations, malformed inputs and cleanup. The [session checks](../tests/session.spec.ts) also build the session entry point in memory to exercise full-size reads, stale revisions and interrupted decodes in each browser without exposing a test API in the app. See [local setup](../README.md#run-locally) and the [dependency inventory](dependencies.md).
 

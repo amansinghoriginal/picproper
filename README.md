@@ -41,7 +41,7 @@ npx playwright install --only-shell chromium firefox webkit
 npm test
 ```
 
-On Linux, add `--with-deps` to the browser installation if system libraries are missing. Browser installation needs network access; repeat it when Playwright changes. `npm run check` checks formatting, lint and strict types. Use `npm run format` to apply formatting. `npm test` serves the existing `dist/` on loopback ports 4173 and 4174, so rebuild after edits. The network check includes over a minute of idle time.
+On Linux, add `--with-deps` to the browser installation if system libraries are missing. Browser installation needs network access; repeat it when Playwright changes. `npm run check` checks formatting, lint and strict types. Use `npm run format` to apply formatting. `npm test` runs the core tests and then serves the existing `dist/` on loopback ports 4173 and 4174, so rebuild after edits. The network check includes over a minute of idle time. Run `npm run test:core` for the core tests alone, without a build or browsers.
 
 ## Project documentation
 
