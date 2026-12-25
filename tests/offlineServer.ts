@@ -7,7 +7,17 @@ import { staticFiles } from "./staticFiles";
 export async function serveBuild(base: string) {
   const files = new Map(staticFiles);
   files.set("sw.js", "text/javascript");
-  const control = { corrupt: "", worker: readFileSync("dist/sw.js", "utf8"), requests: 0 };
+  const control = {
+    corrupt: "",
+    unavailable: "",
+    failures: 0,
+    stall: "",
+    sendHeaders: false,
+    stalled: 0,
+    pending: 0,
+    worker: readFileSync("dist/sw.js", "utf8"),
+    requests: 0,
+  };
   const server = createServer((request, response) => {
     control.requests++;
     const url = request.url ?? "";
@@ -15,6 +25,22 @@ export async function serveBuild(base: string) {
     const type = files.get(path);
     if (request.method !== "GET" || !url.startsWith(base) || !type) {
       response.writeHead(404).end();
+      return;
+    }
+    if (control.unavailable === path) {
+      control.failures++;
+      response.writeHead(503).end();
+      return;
+    }
+    if (control.stall === path) {
+      control.stalled++;
+      control.pending++;
+      response.on("close", () => control.pending--);
+      // A deadline must cover the whole body, not just receipt of headers.
+      if (control.sendHeaders) {
+        response.writeHead(200, { "Content-Type": type });
+        response.flushHeaders();
+      }
       return;
     }
     const file = path === "sw.js" ? control.worker : readFileSync(`dist/${path}`);

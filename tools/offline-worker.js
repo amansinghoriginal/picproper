@@ -91,7 +91,11 @@ async function serve(file) {
     // Storage may have been disabled or evicted since the previous visit.
   }
   try {
-    return await download(file);
+    if (document || editor.includes(file)) return await download(file);
+    // The logo can hold up window.load, before bounded preparation even starts.
+    // Consume the body under the same deadline as the headers.
+    const response = await download(file, AbortSignal.timeout(1000));
+    return (await verified(file, response)) ?? Response.error();
   } catch {
     if (!document) return Response.error();
     return new Response(

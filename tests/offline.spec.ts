@@ -5,7 +5,7 @@ import { serveBuild } from "./offlineServer";
 import { alignSquareChart } from "./printTest";
 import { openPrivate, root, watchDownloadUrls } from "./privacy";
 import { readPrintPng } from "./readPrintPng";
-import { script, staticFiles } from "./staticFiles";
+import { mark, script, staticFiles } from "./staticFiles";
 
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 const picker = (page: Page) => page.locator("input[type=file]");
@@ -73,10 +73,11 @@ for (const base of ["/", "/picproper/"]) {
         const cdp = await context.newCDPSession(first);
         const manifest = await cdp.send("Page.getAppManifest");
         expect(manifest.errors).toEqual([]);
-        expect(JSON.parse(manifest.data ?? "{}")).toMatchObject({
-          scope: "./",
-          start_url: "./",
-          display: "standalone",
+        expect(JSON.parse(manifest.data ?? "{}").display).toBe("standalone");
+        expect(manifest.manifest).toMatchObject({
+          id: host.url,
+          scope: host.url,
+          startUrl: host.url,
         });
         expect((await cdp.send("Page.getInstallabilityErrors")).installabilityErrors).toEqual([]);
       }
@@ -118,6 +119,72 @@ for (const base of ["/", "/picproper/"]) {
       await host.stop();
     }
   });
+
+  test(`evicted logo stalls at ${base} without blocking manual work or leaving requests open`, async ({
+    context,
+  }) => {
+    const host = await serveBuild(base);
+    try {
+      const first = await context.newPage();
+      await first.goto(host.url);
+      await status(first, true);
+      await evict(first, mark);
+      await first.close();
+      host.control.stall = mark;
+      host.control.sendHeaders = base === "/picproper/";
+      const page = await context.newPage();
+      await page.goto(host.url, { waitUntil: "domcontentloaded" });
+      await expect(picker(page)).toBeEnabled({ timeout: 7000 });
+      await expect(button(page, "Try 3 samples")).toBeEnabled();
+      expect(host.control.stalled).toBeGreaterThan(0);
+      expect(host.control.pending).toBe(0);
+      const requests = host.control.requests;
+      await status(page, false);
+      await picker(page).setInputFiles(png());
+      await expect(button(page, "Place left eye")).toBeFocused();
+      await button(page, /start over/i).click();
+      expect(host.control.requests).toBe(requests);
+      host.control.stall = "";
+      await page.reload();
+      await status(page, true);
+    } finally {
+      await host.stop();
+    }
+  });
+
+  test(`evicted editor script at ${base} shows recovery if HTML loads but JS returns 503`, async ({
+    context,
+  }) => {
+    const host = await serveBuild(base);
+    try {
+      const first = await context.newPage();
+      await first.goto(host.url);
+      await status(first, true);
+      await evict(first, script);
+      await first.close();
+      host.control.unavailable = script;
+      const page = await context.newPage();
+      expect((await page.goto(host.url))?.status()).toBe(200);
+      expect(host.control.failures).toBeGreaterThan(0);
+      const message = page.getByText(/reconnect and reload/i);
+      await expect(message).toBeVisible();
+      await expect(picker(page)).toHaveCount(0);
+      host.control.unavailable = "";
+      await page.reload();
+      await status(page, true);
+      await expect(message).toHaveCount(0);
+    } finally {
+      await host.stop();
+    }
+  });
+}
+
+async function evict(page: Page, path: string) {
+  const removed = await page.evaluate(async (path) => {
+    const cache = await caches.open((await caches.keys())[0] ?? "");
+    return cache.delete(path);
+  }, path);
+  expect(removed).toBe(true);
 }
 
 test("disabled site storage keeps manual editing and verification available", async ({ page }) => {
