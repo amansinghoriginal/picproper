@@ -3,6 +3,7 @@ import type { PhotoSession } from "../session/PhotoSession";
 import { maxCopies, type PrintQueue, printQueue } from "../session/PrintQueue";
 import type { Approval } from "../session/Review";
 import { Thumbnail } from "./Gallery";
+import { PrintingTips } from "./Help";
 import { usePrintFile } from "./usePrintFile";
 import "./save.css";
 
@@ -295,15 +296,7 @@ export function Save({
         {!individual && (
           <details>
             <summary>Printing tips</summary>
-            <p>
-              Order a standard 4 × 6 inch color print on matte or glossy photo paper. Turn off
-              cropping, scaling and automatic enhancements.
-            </p>
-            <p>
-              Measure the black line below the photos on the print. It should be exactly{" "}
-              <strong>one inch</strong>. If not, check the print size and reprint without scaling.
-            </p>
-            <p>Cut along the guides. Each square should measure 2 × 2 inches.</p>
+            <PrintingTips />
           </details>
         )}
       </div>

@@ -25,6 +25,9 @@ export function release(
     ["manifest.webmanifest", "application/manifest+json"],
     ["picproper-192.png", "image/png"],
     ["picproper-512.png", "image/png"],
+    ["help.html", "text/html; charset=utf-8"],
+    ["privacy.html", "text/html; charset=utf-8"],
+    ["about.html", "text/html; charset=utf-8"],
     ...Object.entries(extra),
   ]);
 

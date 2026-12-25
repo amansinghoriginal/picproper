@@ -12,7 +12,8 @@ import { PhotoSession } from "../session/PhotoSession";
 import { enterPrivateMode } from "../startup";
 import { Align } from "./Align";
 import { Gallery } from "./Gallery";
-import { Footer, Guidance, PhotoTips } from "./Guidance";
+import { Footer, Guidance } from "./Guidance";
+import { FileTips, PhotoTips } from "./Help";
 import mark from "./mark.svg";
 import { Portrait, samples } from "./Portrait";
 import { Review } from "./Review";
@@ -291,11 +292,7 @@ export function Welcome() {
                       <details>
                         <summary>Photo tips</summary>
                         <PhotoTips />
-                        <p>
-                          Choose a JPEG, still PNG or supported HEIC/HEIF. If needed, export a
-                          high-quality sRGB JPEG copy on your device, without filters. Keep the
-                          original.
-                        </p>
+                        <FileTips />
                       </details>
                     </div>
                   </>

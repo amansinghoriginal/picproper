@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { offlineReady } from "../offline";
-import { type Age, ages, photoAdvice, photoTips } from "../profiles/usPassportPrint";
+import { type Age, ages, photoTips } from "../profiles/usPassportPrint";
+import { About, type BuildSource, Help, PhotoTips, Privacy, repository } from "./Help";
+
+declare const buildSource: BuildSource;
 
 export function Guidance({
   age,
@@ -61,10 +64,6 @@ export function Guidance({
   );
 }
 
-export function PhotoTips() {
-  return photoAdvice.map((tip) => <p key={tip}>{tip}</p>);
-}
-
 export function Footer({
   welcome,
   offlineAtStartup,
@@ -74,12 +73,18 @@ export function Footer({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState<"Help" | "Privacy">();
   const [checked, setChecked] = useState<boolean>();
-  const offline = open ? checked : offlineAtStartup;
+  const offline = open === "Privacy" ? checked : offlineAtStartup;
+  useLayoutEffect(() => {
+    if (!open || !dialog.current) return;
+    dialog.current.showModal();
+    dialog.current.scrollTop = 0;
+    heading.current?.focus({ preventScroll: true });
+  }, [open]);
   useEffect(() => {
-    if (!open || offlineAtStartup === undefined) return;
+    if (open !== "Privacy" || offlineAtStartup === undefined) return;
     let current = true;
     void offlineReady("check").then((result) => {
       if (current) setChecked(result);
@@ -98,16 +103,12 @@ export function Footer({
       <footer>
         <button
           type="button"
-          ref={trigger}
           aria-haspopup="dialog"
           aria-label={welcome ? "Privacy: No uploads or accounts needed." : "Privacy"}
-          onClick={() => {
-            if (!dialog.current) return;
+          onClick={(event) => {
+            trigger.current = event.currentTarget;
             setChecked(undefined);
-            setOpen(true);
-            dialog.current.showModal();
-            dialog.current.scrollTop = 0;
-            heading.current?.focus({ preventScroll: true });
+            setOpen("Privacy");
           }}
         >
           <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
@@ -115,8 +116,18 @@ export function Footer({
           </svg>
           {welcome ? "No uploads or accounts needed." : "Privacy"}
         </button>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            trigger.current = event.currentTarget;
+            setOpen("Help");
+          }}
+        >
+          Help
+        </button>
         <a
-          href="https://github.com/amansinghoriginal/picproper"
+          href={repository}
           target="_blank"
           rel="noreferrer"
           aria-label="GitHub · PicProper source (opens a new tab)"
@@ -129,39 +140,41 @@ export function Footer({
       </footer>
       <dialog
         ref={dialog}
-        aria-labelledby="privacy-heading"
+        className="guide"
+        aria-labelledby="guide-heading"
         onClose={() => {
-          setOpen(false);
+          setOpen(undefined);
           trigger.current?.focus();
         }}
       >
-        <h2 ref={heading} id="privacy-heading" tabIndex={-1}>
-          Privacy
+        <h2 ref={heading} id="guide-heading" tabIndex={-1}>
+          {open ?? "Privacy"}
         </h2>
-        <p>
-          PicProper opens and edits photos in this tab. It doesn’t upload photos, track you or store
-          your edits. Start over or close the tab to clear the session.
-        </p>
-        <p>
-          The host can log requests for app files. Once loaded, you can finish and save offline.
-          Only app files are cached, never photos.
-        </p>
-        <p aria-live="polite">
-          {offline === undefined
-            ? "Checking offline access…"
-            : offline
-              ? "Ready to reopen offline in this browser. If storage is cleared, reopen online to restore the app."
-              : "Offline reopening unavailable. Keep this tab open. After saving, reopen online with site storage enabled to try again."}
-        </p>
-        <p>
-          Installation is optional. If offered, choose Install or Add to Home Screen in your
-          browser.
-        </p>
-        <p>
-          Downloads stay on your device. Your browser or file provider may sync files. Avoid remote
-          browsers and screen sharing for private photos.
-        </p>
-        <p>GitHub opens a separate site only if you follow the link.</p>
+        {open === "Help" ? (
+          <>
+            <Help />
+            <details>
+              <summary>About PicProper</summary>
+              <About source={buildSource}>
+                {import.meta.env.DEV ? (
+                  <p>The built app’s About page includes full licenses and notices.</p>
+                ) : null}
+              </About>
+            </details>
+          </>
+        ) : (
+          <Privacy key={open}>
+            <p aria-live="polite">
+              {import.meta.env.DEV
+                ? "Development server: live updates use the network. Use the built app for offline access."
+                : offline === undefined
+                  ? "Checking offline access…"
+                  : offline
+                    ? "Ready to reopen offline in this browser. If storage is cleared, reopen online to restore the app."
+                    : "Offline reopening unavailable. Keep this tab open. After saving, reopen online with site storage enabled to try again."}
+            </p>
+          </Privacy>
+        )}
         <button type="button" className="secondary" onClick={() => dialog.current?.close()}>
           Close
         </button>

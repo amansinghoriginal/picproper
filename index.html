@@ -10,7 +10,18 @@
   </head>
   <body>
     <div id="root">
-      <p role="status">Opening PicProper… If the editor doesn’t appear, reconnect and reload.</p>
+      <main class="startup">
+        <p role="status">Opening PicProper… If the editor doesn’t appear, reconnect and reload.</p>
+        <noscript>
+          <h1>PicProper</h1>
+          <p>The editor needs JavaScript. You can still read these pages:</p>
+          <nav>
+            <a href="./help.html" rel="noreferrer">Help</a>
+            <a href="./privacy.html" rel="noreferrer">Privacy</a>
+            <a href="./about.html" rel="noreferrer">About</a>
+          </nav>
+        </noscript>
+      </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

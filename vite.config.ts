@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
 import { usPassportPrint } from "./src/profiles/usPassportPrint.ts";
+import { identifySource, writePages } from "./tools/staticPages.tsx";
 
 function digest(data: Buffer | string) {
   return createHash("sha256").update(data).digest("base64");
@@ -11,8 +12,10 @@ function digest(data: Buffer | string) {
 // Only the separate drawing fixture supplies an inventory. Neither Vite mode
 // nor environment variables change the editor's policy or assets.
 export function staticApp(fixture?: { model: string; files: Record<string, string> }) {
+  const source = identifySource();
   return defineConfig({
     base: "./",
+    define: { buildSource: JSON.stringify(source) },
     plugins: [
       {
         name: "startup-policy",
@@ -42,14 +45,17 @@ export function staticApp(fixture?: { model: string; files: Record<string, strin
             return matches[0];
           }
           // Pin final bytes, including Vite's rewritten HTML. Never cache the whole public folder.
+          const style = asset(/^assets\/index-[\w-]+\.css$/);
+          const mark = asset(/^assets\/mark-[\w-]+\.svg$/);
           const files = {
             "index.html": "text/html; charset=utf-8",
             [asset(/^assets\/index-[\w-]+\.js$/)]: "text/javascript",
-            [asset(/^assets\/index-[\w-]+\.css$/)]: "text/css",
-            [asset(/^assets\/mark-[\w-]+\.svg$/)]: "image/svg+xml",
+            [style]: "text/css",
+            [mark]: "image/svg+xml",
             "manifest.webmanifest": "application/manifest+json",
             "picproper-192.png": "image/png",
             "picproper-512.png": "image/png",
+            ...writePages(dir, source, style, mark),
             ...fixture?.files,
           };
           const assets = Object.entries(files).map(([path, type]) => ({
