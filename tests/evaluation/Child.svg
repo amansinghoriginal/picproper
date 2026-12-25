@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 320 320">
+<title>Child reference drawing</title>
+<rect width="320" height="320" fill="#f2f5ff"></rect>
+<g fill="#5f372d">
+<circle cx="79" cy="78" r="40"></circle>
+<circle cx="241" cy="78" r="40"></circle>
+<path d="M72 154C51 13 269 13 248 154Z"></path>
+</g>
+<path fill="#f19740" d="M28 320Q37 270 73 258L126 239H194L247 258Q283 270 292 320Z"></path>
+<path fill="#f4b881" d="M126 205V239L111 245Q116 275 160 275T209 245L194 239V205"></path>
+<path fill="#602b26" opacity=".3" d="M126 209V239Q148 254 194 231V211Z"></path>
+<path fill="none" stroke="#fff" opacity=".55" stroke-width="5" d="M103 249Q113 284 160 284T217 249"></path>
+<g fill="#f4b881">
+<ellipse cx="84" cy="155" rx="18" ry="23"></ellipse>
+<ellipse cx="236" cy="155" rx="18" ry="23"></ellipse>
+<path d="M82 133Q82 47 160 47T238 133L233 164C229 208 187 232 160 232S91 208 87 164Z"></path>
+</g>
+<path fill="#5f372d" d="M79 137Q65 42 160 42T241 137Q226 116 218 94L211 108L175 108L159 84L162 108L102 108L99 93Z"></path>
+<g stroke-linecap="round" fill="none">
+<path stroke="#47282b" stroke-width="5" d="M107 130Q118 123 133 128M187 128Q202 123 213 130"></path>
+<g fill="#1f192d">
+<ellipse cx="122" cy="150" rx="6" ry="8"></ellipse>
+<ellipse cx="198" cy="150" rx="6" ry="8"></ellipse>
+</g>
+<path stroke="#823e33" stroke-width="4" opacity=".65" d="M159 154l-5 18 9 1"></path>
+<path stroke="#682831" stroke-width="4" d="M143 192Q160 200 177 192"></path>
+<path stroke="#db5647" stroke-width="14" opacity=".35" d="M108 173h17m70 0h17"></path>
+</g>
+</svg>
