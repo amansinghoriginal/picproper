@@ -129,6 +129,54 @@ test("regular picker, disconnected reload and 26 pinned-model decisions", async 
 });
 
 for (const width of [320, 1280]) {
+  test(`alpha guidance and long notices keep Close accessible at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
+    const host = await serveBuild("/");
+    try {
+      await open(page, host.url);
+      const requests = host.control.requests;
+      await choose(page);
+      await expect(instruction(page)).toHaveText(crown);
+      for (const name of ["Help", "Privacy", "Help"]) {
+        const trigger = button(page, name);
+        await trigger.tap();
+        const dialog = page.getByRole("dialog", { name });
+        const body = dialog.getByRole("region", { name });
+        const close = button(page, "Close");
+        await expect(dialog.getByRole("heading", { name, exact: true })).toBeFocused();
+        expect(await body.evaluate((node) => node.scrollTop)).toBe(0);
+        if (name === "Help") {
+          await body.getByText("2. Place four points", { exact: true }).tap();
+          await expect(body.getByText(/These suggestions can be wrong/)).toBeVisible();
+          await body.getByText("About PicProper", { exact: true }).tap();
+          await expect(body.getByText(/v0\.1\.0-alpha\.1/)).toBeVisible();
+          await body.getByText("GNU General Public License · version 3", { exact: true }).tap();
+          await body.getByText("Third-party notices", { exact: true }).tap();
+          expect(await body.locator("pre").nth(1).textContent()).toBe(
+            readFileSync("dist-alpha/THIRD-PARTY-NOTICES.md", "utf8"),
+          );
+        } else {
+          await expect(body).toContainText("models for eye and chin suggestions");
+          await expect(body).toContainText("Ready to reopen offline");
+          for (const summary of await body.locator("summary").all()) await summary.tap();
+        }
+        const before = await close.boundingBox();
+        await body.evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+        expect(await body.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+        await expect(close).toBeInViewport({ ratio: 1 });
+        expect(await close.boundingBox()).toEqual(before);
+        await close.tap();
+        await expect(trigger).toBeFocused();
+      }
+      await expect(instruction(page)).toHaveText(crown);
+      expect(host.control.requests).toBe(requests);
+    } finally {
+      await host.stop();
+    }
+  });
+
   test(`correct and confirm at ${width}px; missing model gives identical manual prints`, async ({
     page,
   }) => {
