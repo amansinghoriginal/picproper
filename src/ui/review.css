@@ -20,6 +20,16 @@ main:has(> .review-workspace) {
   .review-workspace .mat {
     --board-height: min(63svh, calc(100svh - 15rem));
   }
+
+  /* Changing the height of a scrolled sticky workspace can unpin the toolbar. */
+  .inspection-tools[hidden] {
+    display: flow-root;
+    visibility: hidden;
+  }
+}
+
+.inspection-tools:not([hidden]) {
+  display: flow-root;
 }
 
 .crop-viewport {
@@ -101,7 +111,10 @@ main:has(> .review-workspace) {
   padding: 0.5rem;
 }
 
-.review-tools [aria-pressed="true"],
+.review-tools [data-reserve] {
+  align-items: center;
+}
+
 .review-tools [aria-expanded="true"] {
   border-color: var(--blue);
   box-shadow: inset 0 0 0 1px var(--blue);

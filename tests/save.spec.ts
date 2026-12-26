@@ -166,7 +166,7 @@ test("editing during encoding discards the late verification result", async ({ p
   await expect(button(page, "Save PNG")).toBeDisabled();
   const old = await page.waitForSelector("canvas", { state: "attached" });
   await button(page, "Back to review").click();
-  await button(page, "Adjust framing").click();
+  await button(page, "Adjust crop").click();
   await button(page, "Zoom in").click();
   await expect(button(page, "Use anyway")).toBeVisible();
   await gate.evaluate((probe) => probe.release());

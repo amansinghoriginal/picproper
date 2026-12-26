@@ -116,7 +116,7 @@ test("keyboard from file choice through recovery, four missing points and the do
   await focusRing(review);
   await expect(review).toHaveAccessibleDescription(/both eyes open/);
   await expect(page.getByRole("status")).toContainText("Crop ready for review");
-  await tabTo(page, button(page, "Adjust framing"));
+  await tabTo(page, button(page, "Adjust crop"));
   await enter();
   await expect(page.getByText("Eye band: In range")).toBeVisible();
   await expect(page.locator(".guides path").first()).toHaveAttribute("stroke-dasharray", "9 7");
@@ -206,13 +206,13 @@ test("tap-only zoom, pan, correction, inspection and sheet navigation keep the b
     }
     await button(page, "Confirm four points").tap();
     if (photo === 1) {
-      await button(page, "Inspect at 100%").tap();
-      const view = page.getByRole("region", { name: /100% inspection/ });
+      await button(page, "View full size").tap();
+      const view = page.getByRole("region", { name: "Full-size preview" });
       const before = await view.evaluate((node) => node.scrollLeft);
       await button(page, "Pan left").tap();
       await expect.poll(() => view.evaluate((node) => node.scrollLeft)).toBeLessThan(before);
-      await button(page, "Fit crop").tap();
-      await button(page, "Adjust framing").tap();
+      await button(page, "Back to crop").tap();
+      await button(page, "Adjust crop").tap();
       await button(page, "Move right").tap();
       await expect(page.getByRole("slider", { name: "Horizontal" })).toHaveAttribute(
         "aria-valuetext",

@@ -31,6 +31,11 @@ async function checkHelp(container: Locator) {
     "neither the covering nor its shadow hides any part of the face",
   );
   await expect(container).toContainText("1 to 1⅜ inches");
+  await expect(container).toContainText(
+    "View full size previews the 600 × 600 output pixels, not the physical print size.",
+  );
+  await expect(container).toContainText("Back to crop");
+  await expect(container).toContainText("Adjust crop");
   await expect(container).toContainText("600 × 600 pixel");
   await expect(container).toContainText("4 × 6 inch");
   await expect(container).toContainText("exactly one inch");
