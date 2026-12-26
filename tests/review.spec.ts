@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { checkLayout, enlargeText, tabTo } from "./accessibility";
+import { checkLayout, enlargeText, tab, tabTo } from "./accessibility";
 import { png } from "./charts";
 import { alignSquareChart, stallDecode } from "./printTest";
 import { subpath } from "./privacy";
@@ -57,13 +57,13 @@ async function adjustSquare(page: Page) {
   await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
   await alignSquareChart(page);
   await expect(tile(page)).toBeVisible();
-  await button(page, "Adjust framing").tap();
+  await button(page, "Adjust crop").tap();
 }
 
 async function transformed(page: Page) {
   await align(page);
   await button(page, "Confirm four points").click();
-  await button(page, "Adjust framing").click();
+  await button(page, "Adjust crop").click();
   for (const [name, initial] of [
     ["Zoom", "100"],
     ["Rotate", "0"],
@@ -141,7 +141,7 @@ test("drag past an edge and back, checking only the release against a nudged PNG
   await button(page, "Move down").click();
   const expected = await save();
   await button(page, "Back to review").click();
-  await button(page, "Adjust framing").click();
+  await button(page, "Adjust crop").click();
   await page.locator(".crop-frame").click();
   await button(page, "Hide guides").click();
   await expect(page.getByText(/Crop selected/)).toBeVisible();
@@ -217,8 +217,8 @@ test("phone dragging handles cancellation, a second finger, pen release outside 
   await button(page, "Reset framing").tap();
   await expect(horizontal).toHaveValue("0");
   await expect(tile(page)).toBeVisible();
-  await button(page, "Inspect at 100%").tap();
-  const view = page.getByRole("region", { name: /100% inspection/ });
+  await button(page, "View full size").tap();
+  const view = page.getByRole("region", { name: "Full-size preview" });
   const region = await bounds(view);
   const center = { id: 1, x: region.x + region.width / 2, y: region.y + region.height / 2 };
   const top = await view.evaluate((node) => node.scrollTop);
@@ -227,6 +227,133 @@ test("phone dragging handles cancellation, a second finger, pen release outside 
   await touch("touchEnd");
   await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBeGreaterThan(top);
   await expect(page.getByRole("slider", { name: "Vertical" })).toHaveValue("0");
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [375, 812],
+  [320, 480],
+  [768, 620],
+  [1280, 720],
+  [1440, 1080],
+] as const) {
+  test(`the same tap fits the approved crop again at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
+    await alignSquareChart(page);
+    await button(page, "Use this photo").tap();
+    await button(page, "Back to review").tap();
+    const toggle = button(page, "View full size");
+    if (width === 320) {
+      await enlargeText(page);
+      await button(page, "Adjust crop").tap();
+      await expect(page.locator(".guides")).toBeVisible();
+    }
+    if (width === 768 || width === 1280) {
+      await button(page, "Adjust crop").tap();
+      await page.evaluate(() => window.scrollBy(0, 180));
+    }
+    if (width === 320 || width === 375) {
+      await toggle.evaluate((node) => node.scrollIntoView({ block: "start" }));
+    }
+    const box = await bounds(toggle);
+    const fitted = await tile(page).boundingBox();
+    const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    const back = button(page, "Back to crop");
+    const view = page.getByRole("region", { name: "Full-size preview" });
+    await expect(view).toBeVisible();
+    if (width !== 1440) {
+      const pan = button(page, "Pan right");
+      await expect(pan).toBeEnabled();
+      await expect(pan).toBeInViewport({ ratio: 1 });
+      const before = await view.evaluate((node) => node.scrollLeft);
+      await pan.tap();
+      await expect.poll(() => view.evaluate((node) => node.scrollLeft)).toBeGreaterThan(before);
+    }
+    await checkLayout(page);
+    expect(await back.boundingBox()).toEqual(box);
+    await tap();
+    await expect(toggle).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pan right" })).toHaveCount(0);
+    const crop = page.getByRole("region", { name: "Crop preview" });
+    expect(await crop.evaluate((node) => [node.scrollLeft, node.scrollTop])).toEqual([0, 0]);
+    expect(await tile(page).boundingBox()).toEqual(fitted);
+    await expect(button(page, "Preview print sheet")).toBeEnabled();
+  });
+}
+
+test("two inspection cycles keep a partly scrolled crop anchored after panning", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await adjustSquare(page);
+  await page.evaluate(() => window.scrollTo(0, 310));
+  const toggle = button(page, "View full size");
+  const box = await bounds(toggle);
+  const fitted = await tile(page).boundingBox();
+  expect(fitted?.y).toBeLessThan(0);
+  const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  const back = button(page, "Back to crop");
+  for (const pan of [false, true]) {
+    await tap();
+    await expect(back).toBeVisible();
+    if (pan) {
+      const view = page.getByRole("region", { name: "Full-size preview" });
+      const top = await view.evaluate((node) => node.scrollTop);
+      await button(page, "Pan down").tap();
+      await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBeGreaterThan(top);
+    }
+    expect(await back.boundingBox()).toEqual(box);
+    await tap();
+    await expect(toggle).toBeVisible();
+    // Wait for browser scroll anchoring after the inner viewport returns to fit.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(310);
+    expect(await toggle.boundingBox()).toEqual(box);
+    expect(await tile(page).boundingBox()).toEqual(fitted);
+  }
+});
+
+test("inspection identifies blocked and pending drafts until output pixels return", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
+  await alignSquareChart(page);
+  await button(page, "View full size").tap();
+  await button(page, "Adjust crop").tap();
+  const back = button(page, "Back to crop");
+  const view = page.getByRole("region", { name: "Full-size preview" });
+  const description = async (message: RegExp) => {
+    await expect(page.locator("#inspection-note")).toBeVisible();
+    await expect(page.locator("#inspection-note")).toContainText(message);
+    await expect(back).toBeEnabled();
+    await expect(back).toHaveAccessibleDescription(message);
+    await expect(view).toHaveAccessibleDescription(message);
+  };
+  const output = /^Preview of the 600 × 600 output pixels/;
+  const preview = /^Editing preview only\. Not ready to print\./;
+  await description(output);
+  await button(page, "Move right").tap();
+  await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
+  await editing(page);
+  await description(preview);
+  const gate = await stallDecode(page);
+  await button(page, "Reset framing").tap();
+  await expect(page.getByText("Preparing crop…")).toBeVisible();
+  await description(preview);
+  await gate.evaluate((probe) => probe.release());
+  await expect(tile(page)).toBeVisible();
+  await description(output);
+  await back.tap();
+  await expect(button(page, "Use this photo")).toBeEnabled();
 });
 
 for (const [width, height] of [
@@ -284,7 +411,7 @@ test("edge-to-edge phone crop stays live through nudges and reversals; only orig
   await alignSquareChart(page);
   await button(page, "Use this photo").tap();
   await button(page, "Back to review").tap();
-  await button(page, "Adjust framing").tap();
+  await button(page, "Adjust crop").tap();
   for (const [edit, reverse, exposed] of [
     ["Move right", "Move left", [1, 100]],
     ["Move down", "Move up", [100, 1]],
@@ -327,7 +454,7 @@ test("roomy crop follows the position slider while an obsolete original is decod
   await align(page, { size: 800, eyes: 0.425, crown: 0.2, chin: 0.65 });
   await button(page, "Confirm four points").click();
   await expect(tile(page)).toBeVisible();
-  await button(page, "Adjust framing").click();
+  await button(page, "Adjust crop").click();
   const gate = await stallDecode(page);
   await button(page, "Move right").click();
   await expect.poll(() => gate.evaluate((probe) => probe.width())).toBe(800);
@@ -356,7 +483,7 @@ test("the offline demo uses the same editing preview and reset", async ({ page }
   await button(page, "Continue with photo 1").tap();
   await alignSquareChart(page);
   await expect(tile(page)).toBeVisible();
-  await button(page, "Adjust framing").tap();
+  await button(page, "Adjust crop").tap();
   await button(page, "Move right").tap();
   const [edge, center] = await editing(page, [1, 300], [300, 300]);
   expect(edge).toEqual(gap);
@@ -386,7 +513,7 @@ test("transparent source pixels remain visible as gaps and block even a warning 
   await alignSquareChart(page);
   await expect(page.getByRole("alert")).toContainText("transparent");
   expect(await editing(page, [1, 1], [300, 300])).toEqual([gap, red]);
-  await button(page, "Adjust framing").click();
+  await button(page, "Adjust crop").click();
   const zoom = page.getByRole("slider", { name: "Zoom" });
   await zoom.press("ArrowRight");
   await expect(page.getByRole("alert")).toContainText("transparent");
@@ -396,7 +523,7 @@ test("transparent source pixels remain visible as gaps and block even a warning 
   await expect(tile(page)).toBeVisible();
 });
 
-test("review shows original pixels, optional checks and an accessible 100% view", async ({
+test("review shows original pixels, optional checks and a keyboard-scrollable preview", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -436,17 +563,32 @@ test("review shows original pixels, optional checks and an accessible 100% view"
   await expect(page.getByText("Eye band: In range")).toBeVisible();
   await button(page, "Use this photo").tap();
   await button(page, "Back to review").tap();
-  await button(page, "Inspect at 100%").tap();
-  const view = page.getByRole("region", { name: /100% inspection/ });
+  await tabTo(page, button(page, "View full size"));
+  await page.keyboard.press("Enter");
+  const back = button(page, "Back to crop");
+  await expect(back).toBeFocused();
+  await expect(back).toHaveAccessibleDescription(
+    /600 × 600 output pixels, not the physical print size/,
+  );
+  const view = page.getByRole("region", { name: "Full-size preview" });
   await expect(tile(page)).toHaveCSS("width", "600px");
-  await view.focus();
+  await tab(page, true);
   await expect(view).toBeFocused();
   expect(await view.evaluate((node) => node.scrollLeft > 0 && node.scrollTop > 0)).toBe(true);
-  await button(page, "Adjust framing").tap();
+  const top = await view.evaluate((node) => node.scrollTop);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBeGreaterThan(top);
+  await tab(page);
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button(page, "View full size")).toBeFocused();
+  await button(page, "View full size").tap();
+  await button(page, "Adjust crop").tap();
+  await expect(page.getByRole("group", { name: "Adjust crop" })).toBeVisible();
   await expect(page.locator(".guides .green")).toBeVisible();
   await button(page, "Hide guides").tap();
   await expect(page.locator(".guides")).toHaveCount(0);
-  await button(page, "Fit crop").tap();
+  await back.tap();
   for (const width of [320, 761, 1366]) {
     await page.setViewportSize({ width, height: 720 });
     await checkLayout(page);
@@ -466,7 +608,7 @@ test("eye height is only a tip; framing changes revoke selection and cannot leav
   await expect(page.getByText(/Tip: The eyes/)).toBeVisible();
   await button(page, "Use this photo").click();
   await button(page, "Back to review").click();
-  await button(page, "Adjust framing").click();
+  await button(page, "Adjust crop").click();
   await expect(page.getByText("Eye band: Out of range")).toBeVisible();
   await expect(page.locator(".guides .amber")).toBeVisible();
   await button(page, "Move right").click();
@@ -476,7 +618,7 @@ test("eye height is only a tip; framing changes revoke selection and cannot leav
   await expect(page.getByText("-0.5°", { exact: true }).last()).toBeVisible();
   await button(page, "Use this photo").click();
   await button(page, "Back to review").click();
-  await button(page, "Adjust framing").click();
+  await button(page, "Adjust crop").click();
   const zoom = page.getByRole("slider", { name: /Zoom/ });
   await zoom.press("Home");
   await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");

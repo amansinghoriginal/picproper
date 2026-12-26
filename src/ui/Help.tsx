@@ -138,7 +138,12 @@ export function Help({ alpha = false }: { alpha?: boolean }) {
           template tip, not a passport rule.
         </p>
         <p>
-          Try <strong>Adjust framing</strong> to fix warnings:
+          <strong>View full size</strong> previews the {printTile.width} × {printTile.height} output
+          pixels, not the physical print size. Scroll to check details, then choose{" "}
+          <strong>Back to crop</strong>. Neither changes the crop.
+        </p>
+        <p>
+          Try <strong>Adjust crop</strong> to fix warnings:
         </p>
         <ul>
           {Object.values(warningText).map((text) => (

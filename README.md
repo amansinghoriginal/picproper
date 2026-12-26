@@ -42,7 +42,9 @@ The controls report point positions, not what’s in the photo. You may need sig
 
 Confirm all four points together to review the clean crop. Undo reverses one point edit. Reset restores the original suggestions if present, otherwise it clears the marks. A failed replacement leaves the current photo and marks intact.
 
-Inspect the crop at 100% or open **Adjust framing** to move, zoom or rotate the photo. **Measurements and checks** explains the framing and pixel checks. PicProper doesn’t judge photo quality or tell you whether the person is alone. Open **Photo tips** to check the face, background and age guidance yourself.
+Choose **View full size** to preview the 600 × 600 output pixels, not the physical print size. Scroll to check details, then choose **Back to crop**. To move, zoom or rotate the photo, open **Adjust crop**.
+
+**Measurements and checks** explains the framing and pixel checks. PicProper doesn’t judge photo quality or tell you whether the person is alone. Open **Photo tips** to check the face, background and age guidance yourself.
 
 **Use this photo** records your choice, not official acceptance. **Use anyway** accepts the displayed warnings together. Errors must be fixed first. Changing a point, framing or age guidance requires another review.
 

@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
   await button(page, "Confirm four points").click();
   await expect(button(page, "Use this photo")).toBeEnabled();
   await expect(page.locator(".guides")).toHaveCount(0);
-  await button(page, /^Adjust /).tap();
+  await button(page, "Adjust crop").tap();
 });
 
 async function checkBand(page: Page, color: "green" | "amber") {

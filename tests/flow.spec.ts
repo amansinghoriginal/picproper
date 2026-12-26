@@ -79,7 +79,7 @@ test("phone controls reflow at 200% text without clipping labels or scrolling si
     ),
   ).toEqual([]);
   await alignSquareChart(page);
-  await button(page, "Adjust framing").tap();
+  await button(page, "Adjust crop").tap();
   await expect(page.getByRole("slider", { name: "Zoom" })).toBeVisible();
   await button(page, "Zoom in").tap();
   await expect(page.getByText("101%")).toBeVisible();
@@ -135,7 +135,7 @@ for (const [width, height, url] of [
     await button(page, "Use this photo").tap();
     await button(page, /All photos · 2 of 3/).tap();
     await button(page, /Open photo 1 Selected/i).tap();
-    await button(page, "Adjust framing").tap();
+    await button(page, "Adjust crop").tap();
     await button(page, "Zoom in").tap();
     await expect(button(page, "Preview print sheet")).toHaveCount(0);
     await expect(page.getByText(/101%/)).toBeVisible();

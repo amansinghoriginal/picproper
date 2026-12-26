@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { type Age, printTile, reviewPrompts, usPassportPrint } from "../profiles/usPassportPrint";
 import type { Photo, PhotoSession } from "../session/PhotoSession";
 import { type Review as ReviewState, reviewWarnings } from "../session/Review";
@@ -6,6 +6,9 @@ import { Adjust, Guides, Measurements, useFramingDrag } from "./Framing";
 import { watchWorkspace } from "./focus";
 import { Pan } from "./Pan";
 import "./review.css";
+
+const fullSize = "View full size";
+const fitCrop = "Back to crop";
 
 function problem({ crop, error }: ReviewState) {
   if (error) return error;
@@ -50,16 +53,16 @@ function CropView({
   guides,
   inspect,
   drag,
+  viewport,
 }: {
   photo: Photo;
   review: ReviewState;
   guides: boolean;
   inspect: boolean;
   drag?: PhotoSession;
+  viewport: RefObject<HTMLElement | null>;
 }) {
   const frame = useFramingDrag(drag);
-  const viewport = useRef<HTMLElement>(null);
-  const [pan, setPan] = useState<{ x: number; y: number }>();
   const holder = useRef<HTMLDivElement>(null);
   const canvas = review.pixels?.canvas;
   useLayoutEffect(() => {
@@ -67,33 +70,23 @@ function CropView({
     holder.current?.replaceChildren(canvas);
     return () => canvas.remove();
   }, [canvas]);
-  useLayoutEffect(() => {
-    const node = viewport.current;
-    if (!node || !inspect) return;
-    const update = () => {
-      const width = node.scrollWidth - node.clientWidth;
-      const height = node.scrollHeight - node.clientHeight;
-      setPan(
-        width && height ? { x: node.scrollLeft / width, y: node.scrollTop / height } : undefined,
-      );
-    };
-    node.scrollLeft = (node.scrollWidth - node.clientWidth) / 2;
-    node.scrollTop = (node.scrollHeight - node.clientHeight) / 2;
-    const observer = new ResizeObserver(update);
-    observer.observe(node);
-    node.addEventListener("scroll", update);
-    return () => {
-      observer.disconnect();
-      node.removeEventListener("scroll", update);
-    };
-  }, [inspect]);
   return (
     <div className="mat">
       <section
         ref={viewport}
         className={`crop-viewport${inspect ? " exact" : ""}`}
-        aria-label={inspect ? "100% inspection, scroll to see the edges" : "Crop preview"}
+        aria-label={inspect ? "Full-size preview" : "Crop preview"}
+        aria-describedby={inspect ? "inspection-note" : undefined}
         tabIndex={inspect ? 0 : undefined}
+        onKeyDown={(event) => {
+          if (!inspect || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          const { key } = event;
+          const dx = Number(key === "ArrowRight") - Number(key === "ArrowLeft");
+          const dy = Number(key === "ArrowDown") - Number(key === "ArrowUp");
+          if (!dx && !dy) return;
+          event.preventDefault();
+          event.currentTarget.scrollBy(40 * dx, 40 * dy);
+        }}
       >
         <div
           ref={frame}
@@ -119,7 +112,48 @@ function CropView({
           {guides && <Guides review={review} />}
         </div>
       </section>
-      {inspect && pan && (
+    </div>
+  );
+}
+
+function Inspection({
+  viewport,
+  inspect,
+  ready,
+}: {
+  viewport: RefObject<HTMLElement | null>;
+  inspect: boolean;
+  ready: boolean;
+}) {
+  const [pan, setPan] = useState<{ x: number; y: number }>();
+  const output = `Preview of the ${printTile.width} × ${printTile.height} output pixels, not the physical print size.`;
+  const scroll = pan ? " Scroll to see the edges without changing the crop." : "";
+  useLayoutEffect(() => {
+    const node = viewport.current;
+    if (!node) return;
+    const update = () => {
+      const width = printTile.width - node.clientWidth;
+      const height = printTile.height - node.clientHeight;
+      setPan(
+        width && height ? { x: node.scrollLeft / width, y: node.scrollTop / height } : undefined,
+      );
+    };
+    if (inspect) {
+      node.scrollLeft = (node.scrollWidth - node.clientWidth) / 2;
+      node.scrollTop = (node.scrollHeight - node.clientHeight) / 2;
+    } else node.scrollTo(0, 0);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    node.addEventListener("scroll", update);
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("scroll", update);
+    };
+  }, [inspect, viewport]);
+  return (
+    <div className="inspection-tools" hidden={!inspect}>
+      {pan && (
         <Pan
           {...pan}
           onPan={(dx, dy) => {
@@ -128,6 +162,16 @@ function CropView({
           }}
         />
       )}
+      <p
+        id="inspection-note"
+        className="file-note"
+        data-reserve={ready ? undefined : output + scroll}
+      >
+        <span>
+          {ready ? output : "Editing preview only. Not ready to print."}
+          {scroll}
+        </span>
+      </p>
     </div>
   );
 }
@@ -152,6 +196,7 @@ export function Review({
   onSkip: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const viewport = useRef<HTMLElement>(null);
   const [inspect, setInspect] = useState(false);
   const [adjust, setAdjust] = useState(false);
   const [guides, setGuides] = useState(true);
@@ -175,6 +220,7 @@ export function Review({
       </div>
       <div className="workspace review-workspace" ref={watchWorkspace}>
         <CropView
+          viewport={viewport}
           photo={photo}
           review={review}
           inspect={inspect}
@@ -185,18 +231,18 @@ export function Review({
           <button
             type="button"
             disabled={!pixels && !inspect}
-            aria-pressed={inspect}
+            data-reserve={inspect ? fullSize : fitCrop}
+            aria-expanded={inspect}
+            aria-describedby={inspect ? "inspection-note" : undefined}
             onClick={() => setInspect(!inspect)}
           >
-            {inspect ? "Fit crop" : "Inspect at 100%"}
+            <span>{inspect ? fitCrop : fullSize}</span>
           </button>
           <button type="button" aria-expanded={adjust} onClick={() => setAdjust(!adjust)}>
-            Adjust framing
+            Adjust crop
           </button>
         </div>
-        {inspect && (
-          <p className="file-note">100% · Scroll to see the edges. This won’t change your crop.</p>
-        )}
+        <Inspection viewport={viewport} inspect={inspect} ready={!!pixels} />
         {adjust && (
           <button
             type="button"
@@ -207,9 +253,9 @@ export function Review({
             {guides ? "Hide guides" : "Show guides"}
           </button>
         )}
-        {adjust && (!inspect || guides) && (
+        {adjust && (
           <p className="guide-key">
-            {!inspect && "Drag the photo or use the controls. "}
+            Drag in the fitted view or use the controls.{" "}
             {guides && (
               <>
                 Dashed: center and {usPassportPrint.preferences.minHeadroom * 100}% top margin.

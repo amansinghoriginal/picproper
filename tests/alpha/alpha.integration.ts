@@ -243,7 +243,7 @@ for (const width of [320, 1280]) {
       for (let i = 0; i < 8; i++) await page.keyboard.press("Shift+ArrowUp");
       await page.keyboard.press("Enter");
       await button(page, "Confirm four points").tap();
-      await button(page, "Adjust framing").tap();
+      await button(page, "Adjust crop").tap();
       await button(page, "Move right").tap();
       await expect(page.locator("#crop-feedback[role=alert]")).toContainText(
         "doesn’t fill the square",
