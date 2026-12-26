@@ -33,7 +33,7 @@ The [synthetic quality experiment](evaluation.md#final-crop-quality-experiment) 
 
 ## Output
 
-At 300 pixels per inch, place two 600 x 600 tiles on an 1800 x 1200 sheet. Default tile origins are `(150, 300)` and `(1050, 300)` in pixels from the sheet's top left. Keep trim marks and a 300-pixel scale line outside the tiles. Offer individual tiles without guides.
+At 300 pixels per inch, place two 600 x 600 tiles on an 1800 x 1200 sheet. Default tile origins are `(150, 300)` and `(1050, 300)` in pixels from the sheet's top left. Keep trim marks and a 300-pixel scale line outside the tiles. Center “Check: 1 inch (25.4 mm)” below the line so the measurement travels with the print. Inset the 80-pixel PicProper icon 96 pixels from the top and right edges. Keep all guides, text and branding off the cut photos and individual downloads.
 
 Apply copy counts before pairing. Repeat the last photo to fill an empty slot: A, B, C produce sheets A+B and C+C. Do not add a duplicate to individual downloads.
 

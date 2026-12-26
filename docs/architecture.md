@@ -58,7 +58,9 @@ Pixel comparisons allow the same billionth of a pixel for floating-point error i
 
 For each correction, pass the current `fitCrop` result to `await session.withOriginal(photo, image => renderTile(image, crop))`. Downsampling can skip transparent pixels, so the [renderer](../src/core/render.ts) first checks the original in 64-row bands at native size. Only source pixels overlapping the rotated crop count, including partial pixels. It then applies `forward` once to the upright original on a transparent sRGB surface and checks every output alpha byte before any white background is added. Invalid geometry, incomplete coverage and nonopaque pixels block rendering. Discard stale results (`undefined`), handle errors without falling back to a preview and keep the returned `ImageData` with its revision.
 
-Use `putImageData` to display the clean 600 × 600 tile. Keep overlays separate. `renderSheet(tile)` copies the same pixels twice; `renderSheet(left, right)` places distinct tiles without resampling. Both tile and sheet are opaque 8-bit sRGB `ImageData`. The [pixel checks](../tests/render.spec.ts) verify the [layout](photo-rules.md#output), including the 300-pixel line starting at `(750, 1050)`. Recheck the revision before passing either raster to the encoder.
+Use `putImageData` to display the clean 600 × 600 tile. Keep overlays separate. `renderSheet(tile)` copies the same pixels twice; `renderSheet(left, right)` places distinct tiles without resampling. Both tile and sheet are opaque 8-bit sRGB `ImageData`. Recheck the revision before passing either raster to the encoder.
+
+Only the sheet renderer draws the [print guides](photo-rules.md#output). The 300-pixel scale occupies `x=750…1049` on rows 1050 and 1051. Use local system type below it and draw the [mark](../src/ui/mark.svg) as canvas paths in the top-right margin, without loading a font or an image during editing. The [pixel checks](../tests/render.spec.ts) compare the artwork against the SVG and the caption against the same engine’s text rendering.
 
 ## Review and approval
 

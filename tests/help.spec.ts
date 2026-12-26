@@ -33,7 +33,7 @@ async function checkHelp(container: Locator) {
   await expect(container).toContainText("1 to 1⅜ inches");
   await expect(container).toContainText("600 × 600 pixel");
   await expect(container).toContainText("4 × 6 inch");
-  await expect(container).toContainText("exactly one inch");
+  await expect(container).toContainText("exactly one inch (25.4 mm)");
   await expect(container).toContainText("2 × 2 inches");
   await expect(container.locator("time")).toHaveText(checkedOn);
   const links = container.locator('a[href*="state.gov/"]');
