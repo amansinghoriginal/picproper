@@ -343,7 +343,7 @@ export function journeys(real: boolean) {
           stopped: false,
         });
         await expect(page.getByText(/Another face/)).toHaveCount(0);
-        await button(page, "Adjust framing").click();
+        await button(page, "Adjust crop").click();
         const crops = await page.evaluate(() => window.inference.crops);
         await page.locator("#zoom").press("Home");
         await expect(page.getByRole("alert")).toContainText("doesn’t fill");
@@ -362,7 +362,7 @@ export function journeys(real: boolean) {
         await override.click();
         await button(page, "Back to review").click();
         await expect(page.getByText(/selected despite warnings/)).toBeVisible();
-        await button(page, "Adjust framing").click();
+        await button(page, "Adjust crop").click();
         await button(page, "Reset framing").click();
         await expect(override).toHaveAccessibleDescription(/larger original/);
         await expect(page.getByText(/Another face|selected despite warnings/)).toHaveCount(0);

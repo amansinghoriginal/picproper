@@ -490,8 +490,8 @@ test("connected and disconnected production sessions stay private through exit",
         await page.getByRole("button", { name: "Back to review" }).click();
         await expect(page.getByText(/Crop selected/)).toBeVisible();
         await check();
-        await page.getByRole("button", { name: "Inspect at 100%" }).click();
-        await page.getByRole("button", { name: "Adjust framing" }).click();
+        await page.getByRole("button", { name: "View full size" }).click();
+        await page.getByRole("button", { name: "Adjust crop" }).click();
         await page.getByRole("button", { name: "Zoom in" }).click();
         await expect(page.getByRole("button", { name: "Use anyway" })).toBeVisible();
         await check();

@@ -173,7 +173,7 @@ export function useFramingDrag(square: RefObject<HTMLElement | null>, session?: 
 export function Adjust({ framing, session }: { framing: Framing; session: PhotoSession }) {
   return (
     <fieldset className="adjustments">
-      <legend className="visually-hidden">Adjust framing</legend>
+      <legend className="visually-hidden">Adjust crop</legend>
       {controls.map(([key, label, unit, min, max, step, minus, plus]) => {
         const value = framing[key];
         const adjust = (next: number) => session.adjust({ [key]: next });

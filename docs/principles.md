@@ -7,7 +7,7 @@ PicProper helps people prepare a passport photo at home with the camera they alr
 3. **Make complex work feel simple.** Give people one clear next action. Show the photo first and explain technical details on request.
 4. **Design for people.** Support different devices, abilities, ages and appearances. Make ordinary controls accessible to automation without adding steps or clutter for people.
 5. **Assist, don't dictate.** Let people correct suggestions or work manually. Prefer a few reliable warnings. Allow informed choices about suitability, never shortcuts around file integrity.
-6. **Preserve authenticity and accuracy.** Keep originals unchanged. Adjust framing, not appearance. Distinguish official rules from advice and never promise acceptance.
+6. **Preserve authenticity and accuracy.** Keep originals unchanged. Change the crop, not the person’s appearance. Distinguish official rules from advice and never promise acceptance.
 7. **Keep it affordable.** No subscriptions, ads, paywalls or required installation. Make an ordinary photo print sufficient.
 8. **Justify dependencies and abstractions.** Prefer browser capabilities and simple local code when reliable. Weigh each addition against its privacy, licensing and maintenance costs.
 9. **Build for today without closing off tomorrow.** Separate document rules from processing. Keep technology replaceable without building speculative features.
