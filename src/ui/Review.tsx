@@ -119,11 +119,15 @@ function CropView({
 function Inspection({
   viewport,
   inspect,
+  ready,
 }: {
   viewport: RefObject<HTMLElement | null>;
   inspect: boolean;
+  ready: boolean;
 }) {
   const [pan, setPan] = useState<{ x: number; y: number }>();
+  const output = `Preview of the ${printTile.width} × ${printTile.height} output pixels, not the physical print size.`;
+  const scroll = pan ? " Scroll to see the edges without changing the crop." : "";
   useLayoutEffect(() => {
     const node = viewport.current;
     if (!node) return;
@@ -158,9 +162,15 @@ function Inspection({
           }}
         />
       )}
-      <p id="inspection-note" className="file-note">
-        Preview of the {printTile.width} × {printTile.height} output pixels, not the physical print
-        size. {pan && "Scroll to see the edges without changing the crop."}
+      <p
+        id="inspection-note"
+        className="file-note"
+        data-reserve={ready ? undefined : output + scroll}
+      >
+        <span>
+          {ready ? output : "Editing preview only. Not ready to print."}
+          {scroll}
+        </span>
       </p>
     </div>
   );
@@ -232,6 +242,7 @@ export function Review({
             Adjust crop
           </button>
         </div>
+        <Inspection viewport={viewport} inspect={inspect} ready={!!pixels} />
         {adjust && (
           <button
             type="button"
@@ -253,7 +264,6 @@ export function Review({
             )}
           </p>
         )}
-        <Inspection viewport={viewport} inspect={inspect} />
       </div>
       <div className="placement decision">
         {adjust && <Adjust framing={review.framing} session={session} />}

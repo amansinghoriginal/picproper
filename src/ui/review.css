@@ -17,6 +17,11 @@ main:has(> .review-workspace) {
 }
 
 @media (min-width: 761px) and (min-height: 560px) {
+  .review-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .review-workspace .mat {
     --board-height: min(63svh, calc(100svh - 15rem));
   }
@@ -25,6 +30,7 @@ main:has(> .review-workspace) {
   .inspection-tools[hidden] {
     display: flow-root;
     visibility: hidden;
+    order: 1;
   }
 }
 
@@ -33,6 +39,8 @@ main:has(> .review-workspace) {
 }
 
 .crop-viewport {
+  /* Centering or fitting the inner canvas must not anchor the page to its pixels. */
+  overflow-anchor: none;
   width: min(100%, var(--board-height), 600px);
   aspect-ratio: 1;
   box-shadow: 0 0.25rem 1.25rem #18223c24;

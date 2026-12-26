@@ -245,7 +245,11 @@ for (const [width, height] of [
     await button(page, "Use this photo").tap();
     await button(page, "Back to review").tap();
     const toggle = button(page, "View full size");
-    if (width === 320) await enlargeText(page);
+    if (width === 320) {
+      await enlargeText(page);
+      await button(page, "Adjust crop").tap();
+      await expect(page.locator(".guides")).toBeVisible();
+    }
     if (width === 768 || width === 1280) {
       await button(page, "Adjust crop").tap();
       await page.evaluate(() => window.scrollBy(0, 180));
@@ -263,6 +267,7 @@ for (const [width, height] of [
     if (width !== 1440) {
       const pan = button(page, "Pan right");
       await expect(pan).toBeEnabled();
+      await expect(pan).toBeInViewport({ ratio: 1 });
       const before = await view.evaluate((node) => node.scrollLeft);
       await pan.tap();
       await expect.poll(() => view.evaluate((node) => node.scrollLeft)).toBeGreaterThan(before);
@@ -278,6 +283,78 @@ for (const [width, height] of [
     await expect(button(page, "Preview print sheet")).toBeEnabled();
   });
 }
+
+test("two inspection cycles keep a partly scrolled crop anchored after panning", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await adjustSquare(page);
+  await page.evaluate(() => window.scrollTo(0, 310));
+  const toggle = button(page, "View full size");
+  const box = await bounds(toggle);
+  const fitted = await tile(page).boundingBox();
+  expect(fitted?.y).toBeLessThan(0);
+  const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  const back = button(page, "Back to crop");
+  for (const pan of [false, true]) {
+    await tap();
+    await expect(back).toBeVisible();
+    if (pan) {
+      const view = page.getByRole("region", { name: "Full-size preview" });
+      const top = await view.evaluate((node) => node.scrollTop);
+      await button(page, "Pan down").tap();
+      await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBeGreaterThan(top);
+    }
+    expect(await back.boundingBox()).toEqual(box);
+    await tap();
+    await expect(toggle).toBeVisible();
+    // Wait for browser scroll anchoring after the inner viewport returns to fit.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(310);
+    expect(await toggle.boundingBox()).toEqual(box);
+    expect(await tile(page).boundingBox()).toEqual(fitted);
+  }
+});
+
+test("inspection identifies blocked and pending drafts until output pixels return", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator("input[type=file]").setInputFiles(png(1, 600, 600));
+  await alignSquareChart(page);
+  await button(page, "View full size").tap();
+  await button(page, "Adjust crop").tap();
+  const back = button(page, "Back to crop");
+  const view = page.getByRole("region", { name: "Full-size preview" });
+  const description = async (message: RegExp) => {
+    await expect(page.locator("#inspection-note")).toBeVisible();
+    await expect(page.locator("#inspection-note")).toContainText(message);
+    await expect(back).toBeEnabled();
+    await expect(back).toHaveAccessibleDescription(message);
+    await expect(view).toHaveAccessibleDescription(message);
+  };
+  const output = /^Preview of the 600 × 600 output pixels/;
+  const preview = /^Editing preview only\. Not ready to print\./;
+  await description(output);
+  await button(page, "Move right").tap();
+  await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
+  await editing(page);
+  await description(preview);
+  const gate = await stallDecode(page);
+  await button(page, "Reset framing").tap();
+  await expect(page.getByText("Preparing crop…")).toBeVisible();
+  await description(preview);
+  await gate.evaluate((probe) => probe.release());
+  await expect(tile(page)).toBeVisible();
+  await description(output);
+  await back.tap();
+  await expect(button(page, "Use this photo")).toBeEnabled();
+});
 
 for (const [width, height] of [
   [390, 844],
