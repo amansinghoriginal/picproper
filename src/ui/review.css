@@ -55,14 +55,15 @@ main:has(> .review-workspace) {
   position: relative;
 }
 
-.crop-frame[data-draggable] {
+.mat[data-draggable] {
   cursor: grab;
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
 
-.crop-frame[data-draggable]:active {
+/* :active makes Chromium retarget nearby page swipes to the mat. */
+.mat[data-dragging] {
   cursor: grabbing;
 }
 
@@ -251,6 +252,13 @@ main:has(> .review-workspace) {
 
   .adjustment {
     grid-template-columns: minmax(5rem, 24%) 44px minmax(0, 1fr) 44px;
+  }
+}
+
+/* Keep expanded touch targets from stealing swipes on the bottom of the mat. */
+@media (any-pointer: coarse) {
+  .review-tools {
+    margin-top: 16px;
   }
 }
 

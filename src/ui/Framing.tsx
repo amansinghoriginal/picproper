@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { type RefObject, useCallback } from "react";
 import { type CropResult, eyeHeightFromBottom, outsideEyeBand } from "../core/geometry";
 import { headRange, printTile, usPassportPrint } from "../profiles/usPassportPrint";
 import type { PhotoSession } from "../session/PhotoSession";
@@ -35,85 +35,144 @@ export function Guides({ review }: { review: Review }) {
 }
 
 const position = [-300, 300, 3] as const;
+const zoomRange = [50, 250, 1] as const;
 const controls = [
   ["horizontal", "Horizontal", "px", ...position, "Move left", "Move right"],
   ["vertical", "Vertical", "px", ...position, "Move up", "Move down"],
-  ["zoom", "Zoom", "%", 50, 250, 1, "Zoom out", "Zoom in"],
+  ["zoom", "Zoom", "%", ...zoomRange, "Zoom out", "Zoom in"],
   ["rotation", "Rotate", "°", -45, 45, 0.5, "Rotate left", "Rotate right"],
 ] as const;
 
-function offset(start: number, delta: number) {
-  const [min, max, step] = position;
-  return Math.max(min, Math.min(max, start + Math.round(delta / step) * step));
+function snap(value: number, [min, max, step]: readonly [number, number, number]) {
+  return Math.max(min, Math.min(max, Math.round(value / step) * step));
 }
 
-export function useFramingDrag(session?: PhotoSession) {
+// Midpoint in tile pixels from the crop center, even when a finger is on the mat.
+function grip(box: DOMRect, first: PointerEvent, second = first) {
+  return {
+    first,
+    second,
+    x: (((first.clientX + second.clientX) / 2 - box.left) / box.width - 0.5) * width,
+    y: (((first.clientY + second.clientY) / 2 - box.top) / box.height - 0.5) * height,
+    span: Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY),
+  };
+}
+
+export function useFramingDrag(square: RefObject<HTMLElement | null>, session?: PhotoSession) {
   return useCallback(
-    (frame: HTMLDivElement | null) => {
-      if (!frame || !session) return;
-      const main = frame.closest("main");
+    (mat: HTMLDivElement | null) => {
+      if (!mat || !session) return;
+      const main = mat.closest("main");
       const releaseHeight = () => main?.style.removeProperty("min-height");
       let stop: (() => void) | undefined;
       const down = (start: PointerEvent) => {
         if (stop || !start.isPrimary || start.button !== 0) return;
         let current = session.snapshot().photo;
-        if (!current?.review) return;
-        const { framing } = current.review;
-        const { pointerId } = start;
+        const box = square.current?.getBoundingClientRect();
+        if (!current?.review || !box) return;
+        let { framing } = current.review;
+        let first = start;
+        let second: PointerEvent | undefined;
+        let origin = grip(box, first);
         // Losing the measurements must not clamp a scrolled page back to the top.
         if (main && window.scrollY > 0) {
           main.style.minHeight = `${main.getBoundingClientRect().height}px`;
           window.addEventListener("resize", releaseHeight, { once: true });
         }
-        const box = frame.getBoundingClientRect();
-        frame.setPointerCapture(pointerId);
+        mat.setPointerCapture(start.pointerId);
+        mat.setAttribute("data-dragging", "");
         const controller = new AbortController();
         const { signal } = controller;
         let moved = false;
         const finish = () => {
           stop = undefined;
           controller.abort();
-          if (frame.hasPointerCapture(pointerId)) frame.releasePointerCapture(pointerId);
+          mat.removeAttribute("data-dragging");
+          for (const point of [first, second]) {
+            if (point && mat.hasPointerCapture(point.pointerId))
+              mat.releasePointerCapture(point.pointerId);
+          }
           if (moved && current && session.isCurrent(current)) session.finishAdjustment();
         };
         stop = finish;
+        // A finger joining or leaving starts a new baseline, not a new render.
+        const rebase = () => {
+          if (!current?.review || !session.isCurrent(current)) return finish();
+          origin = grip(box, first, second);
+          framing = current.review.framing;
+        };
+        const join = (event: PointerEvent) => {
+          if (
+            first.pointerType !== "touch" ||
+            event.pointerType !== "touch" ||
+            !event.composedPath().includes(mat)
+          )
+            return finish();
+          if (second) return;
+          mat.setPointerCapture(event.pointerId);
+          second = event;
+          rebase();
+        };
         const pointer = (event: PointerEvent) => {
-          if (event.pointerId !== pointerId) return;
+          const isFirst = event.pointerId === first.pointerId;
+          if (!isFirst && event.pointerId !== second?.pointerId) return;
           if (event.type !== "pointermove" && event.type !== "pointerup") return finish();
           if (!current || !session.isCurrent(current)) return finish();
-          const dx = event.clientX - start.clientX;
-          const dy = event.clientY - start.clientY;
+          const from = isFirst ? origin.first : origin.second;
+          if (isFirst) first = event;
+          else second = event;
           // Ignore tap jitter, but allow an established drag to return exactly to its origin.
-          if (moved || Math.hypot(dx, dy) >= 4) {
+          if (
+            moved ||
+            Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) >= 4
+          ) {
             moved = true;
+            const at = grip(box, first, second);
+            const zoom = origin.span
+              ? snap((framing.zoom * at.span) / origin.span, zoomRange)
+              : framing.zoom;
+            // Keep the same photo point under the fingers using the actual, limited zoom.
+            const scale = zoom / framing.zoom;
             session.adjust(
               {
-                horizontal: offset(framing.horizontal, (dx * width) / box.width),
-                vertical: offset(framing.vertical, (dy * height) / box.height),
+                horizontal: snap(at.x - (origin.x - framing.horizontal) * scale, position),
+                vertical: snap(at.y - (origin.y - framing.vertical) * scale, position),
+                zoom,
               },
               "preview",
             );
             current = session.snapshot().photo;
           }
-          if (event.type === "pointerup") finish();
+          if (event.type !== "pointerup") return;
+          if (!second) return finish();
+          if (isFirst) first = second;
+          second = undefined;
+          rebase();
         };
-        frame.addEventListener("pointermove", pointer, { signal });
-        frame.addEventListener("pointerup", pointer, { signal });
-        frame.addEventListener("pointercancel", pointer, { signal });
-        frame.addEventListener("lostpointercapture", pointer, { signal });
-        document.addEventListener("pointerdown", finish, { signal, capture: true });
+        mat.addEventListener("pointermove", pointer, { signal });
+        mat.addEventListener("pointerup", pointer, { signal });
+        mat.addEventListener("pointercancel", pointer, { signal });
+        mat.addEventListener("lostpointercapture", pointer, { signal });
+        document.addEventListener("pointerdown", join, { signal, capture: true });
+        document.addEventListener("visibilitychange", finish, { signal });
         window.addEventListener("resize", finish, { signal });
         window.addEventListener("blur", finish, { signal });
       };
-      frame.addEventListener("pointerdown", down);
+      // Chromium can treat a fast drag as a fling and consume the next toolbar tap.
+      const preventFling = (event: TouchEvent) => {
+        if (stop && event.cancelable) event.preventDefault();
+      };
+      mat.addEventListener("touchstart", preventFling, { passive: false });
+      mat.addEventListener("pointerdown", down);
       return () => {
-        frame.removeEventListener("pointerdown", down);
+        mat.removeEventListener("touchstart", preventFling);
+        mat.removeEventListener("pointerdown", down);
         window.removeEventListener("resize", releaseHeight);
         releaseHeight();
         stop?.();
       };
     },
-    [session],
+    [square, session],
   );
 }
 

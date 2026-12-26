@@ -62,7 +62,7 @@ function CropView({
   drag?: PhotoSession;
   viewport: RefObject<HTMLElement | null>;
 }) {
-  const frame = useFramingDrag(drag);
+  const mat = useFramingDrag(viewport, drag);
   const holder = useRef<HTMLDivElement>(null);
   const canvas = review.pixels?.canvas;
   useLayoutEffect(() => {
@@ -71,7 +71,7 @@ function CropView({
     return () => canvas.remove();
   }, [canvas]);
   return (
-    <div className="mat">
+    <div className="mat" ref={mat} data-draggable={drag ? "" : undefined}>
       <section
         ref={viewport}
         className={`crop-viewport${inspect ? " exact" : ""}`}
@@ -88,12 +88,7 @@ function CropView({
           event.currentTarget.scrollBy(40 * dx, 40 * dy);
         }}
       >
-        <div
-          ref={frame}
-          className="crop-frame"
-          data-draggable={drag ? "" : undefined}
-          style={inspect ? { width: printTile.width } : undefined}
-        >
+        <div className="crop-frame" style={inspect ? { width: printTile.width } : undefined}>
           {canvas ? (
             <div
               ref={holder}
@@ -255,7 +250,7 @@ export function Review({
         )}
         {adjust && (
           <p className="guide-key">
-            Drag in the fitted view or use the controls.{" "}
+            Drag or pinch the fitted photo or its border, or use the controls.{" "}
             {guides && (
               <>
                 Dashed: center and {usPassportPrint.preferences.minHeadroom * 100}% top margin.

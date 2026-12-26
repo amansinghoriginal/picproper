@@ -60,10 +60,15 @@ async function adjustSquare(page: Page) {
   await button(page, "Adjust crop").tap();
 }
 
-async function transformed(page: Page) {
+async function adjustChart(page: Page) {
   await align(page);
   await button(page, "Confirm four points").click();
   await button(page, "Adjust crop").click();
+  await expect(tile(page)).toBeVisible();
+}
+
+async function transformed(page: Page) {
+  await adjustChart(page);
   for (const [name, initial] of [
     ["Zoom", "100"],
     ["Rotate", "0"],
@@ -126,20 +131,21 @@ for (const [width, height] of [
   });
 }
 
+async function saveIndividual(page: Page) {
+  await decision(page).click();
+  await page.getByRole("radio", { name: "Individual" }).check();
+  const download = page.waitForEvent("download");
+  await button(page, "Save PNG").click();
+  return readPrintPng(await readFile(await (await download).path()), 600, 600);
+}
+
 test("drag past an edge and back, checking only the release against a nudged PNG", async ({
   page,
 }) => {
-  const save = async () => {
-    await decision(page).click();
-    await page.getByRole("radio", { name: "Individual" }).check();
-    const download = page.waitForEvent("download");
-    await button(page, "Save PNG").click();
-    return readPrintPng(await readFile(await (await download).path()), 600, 600);
-  };
   await transformed(page);
   await button(page, "Move right").click();
   await button(page, "Move down").click();
-  const expected = await save();
+  const expected = await saveIndividual(page);
   await button(page, "Back to review").click();
   await button(page, "Adjust crop").click();
   await page.locator(".crop-frame").click();
@@ -167,8 +173,191 @@ test("drag past an edge and back, checking only the release against a nudged PNG
   await gate.evaluate((probe) => probe.release());
   await expect(decision(page)).toBeEnabled();
   await expect(page.getByText(/Crop selected/)).toHaveCount(0);
-  expect((await save()).equals(expected)).toBe(true);
+  expect((await saveIndividual(page)).equals(expected)).toBe(true);
 });
+
+async function touchInput(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    ...touchPoints: { id: number; x: number; y: number }[]
+  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  return { cdp, touch };
+}
+
+for (const deviceScaleFactor of [1, 3]) {
+  test.describe(`bottom mat edge at ${deviceScaleFactor}× density`, () => {
+    test.use({ deviceScaleFactor, viewport: { width: 390, height: 740 } });
+    test("a broad touch pans instead of hitting the toolbar or scrolling", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== "chromium", "Touch radius uses Chromium's browser protocol");
+      await adjustChart(page);
+      const { touch } = await touchInput(page);
+      const mat = await bounds(page.locator(".mat"));
+      const top = await page.evaluate(() => window.scrollY);
+      const vertical = page.getByRole("slider", { name: "Vertical" });
+      for (const [fraction, inset, dy, value] of [
+        [0.25, 4, -19, "-36"],
+        [0.75, 1, 19, "0"],
+      ] as const) {
+        const contact = {
+          id: 1,
+          x: mat.x + mat.width * fraction,
+          y: mat.y + mat.height - inset,
+          radiusX: 16,
+          radiusY: 16,
+        };
+        await touch("touchStart", contact);
+        await touch("touchMove", { ...contact, y: contact.y + dy });
+        await touch("touchEnd");
+        await expect(vertical).toHaveValue(value);
+        expect(await page.evaluate(() => window.scrollY)).toBe(top);
+      }
+      // The sliders update immediately; inspection needs the checked original.
+      await expect(tile(page)).toBeVisible();
+      const edge = { position: { x: 22, y: 1 } };
+      await button(page, "View full size").tap(edge);
+      await expect(button(page, "Back to crop")).toBeVisible();
+      await button(page, "Back to crop").tap(edge);
+      await expect(button(page, "View full size")).toBeVisible();
+      await button(page, "Adjust crop").tap(edge);
+      await expect(vertical).toHaveCount(0);
+    });
+  });
+}
+
+test("losing capture, resizing and leaving Review settle only the last visible pan", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await adjustChart(page);
+  const mat = page.locator(".mat");
+  const horizontal = page.getByRole("slider", { name: "Horizontal" });
+  for (const [interrupt, expected] of [
+    ["capture", 12],
+    ["resize", 24],
+    ["leave", 36],
+  ] as const) {
+    const box = await bounds(mat);
+    const frame = await bounds(page.locator(".crop-frame"));
+    const x = Math.round(box.x + 4);
+    const y = Math.round(box.y + box.height / 2);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    if (interrupt === "capture") {
+      await mat.evaluate((node: HTMLElement) => {
+        node.addEventListener(
+          "pointermove",
+          (event) => node.releasePointerCapture(event.pointerId),
+          { once: true },
+        );
+      });
+    }
+    await page.mouse.move(x + Math.round(frame.width * 0.02), y);
+    await expect(horizontal).toHaveValue(String(expected));
+    if (interrupt === "resize") {
+      await page.setViewportSize({ width: 420, height: 760 });
+      await expect(tile(page)).toBeVisible();
+    }
+    if (interrupt === "leave") await button(page, "Edit points").press("Enter");
+    await page.mouse.move(x + 50, y);
+    await page.mouse.up();
+    if (interrupt === "leave") {
+      await button(page, "Back to review").click();
+      await button(page, "Adjust crop").click();
+    }
+    await expect(tile(page)).toBeVisible();
+    await expect(horizontal).toHaveValue(String(expected));
+  }
+});
+
+for (const [width, height] of [
+  [390, 740],
+  [1280, 800],
+] as const) {
+  test(`pan and pinch from the mat into a checked print at ${width} × ${height}`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Multi-touch input uses Chromium's browser protocol");
+    await page.setViewportSize({ width, height });
+    const rotated = width === 1280;
+    if (rotated) await transformed(page);
+    else await adjustChart(page);
+    const { touch } = await touchInput(page);
+    const mat = await bounds(page.locator(".mat"));
+    const box = await bounds(page.locator(".crop-frame"));
+    const band = page.locator(".guides rect");
+    const target = await bounds(band);
+    const slider = (name: string) => page.getByRole("slider", { name });
+    const check = async (x: number, y: number, zoom: number) => {
+      await expect(slider("Horizontal")).toHaveValue(String(x));
+      await expect(slider("Vertical")).toHaveValue(String(y));
+      await expect(slider("Zoom")).toHaveValue(String(zoom));
+      await expect(slider("Rotate")).toHaveValue(rotated ? "9" : "0");
+    };
+    const left = { id: 1, x: mat.x + 4, y: box.y + box.height * 0.45 };
+    const right = { id: 2, x: mat.x + mat.width - 4, y: left.y };
+    expect(left.x).toBeLessThan(box.x);
+    expect(right.x).toBeGreaterThan(box.x + box.width);
+    const gate = await stallDecode(page);
+    await touch("touchStart", { ...left, y: left.y - box.height * 0.05 });
+    await touch("touchMove", left);
+    await check(0, 30, rotated ? 120 : 100);
+    await touch("touchStart", left, right);
+    await check(0, 30, rotated ? 120 : 100);
+    const span = right.x - left.x;
+    await touch(
+      "touchMove",
+      { ...left, x: left.x + span * 0.4 },
+      { ...right, x: right.x - span * 0.4 },
+    );
+    await expect(slider("Zoom")).toHaveValue("50");
+    expect(await editing(page, [0, 0])).toEqual([gap]);
+    await expect(page.getByRole("alert")).toContainText("doesn’t fill the square");
+    expect(await band.boundingBox()).toEqual(target);
+
+    // The midpoint is 30 tile pixels above center and 60 above the translated photo center.
+    const a = { ...left, x: left.x + span * 0.05 };
+    const b = { ...right, x: right.x - span * 0.05 };
+    const zoom = rotated ? 108 : 90;
+    await touch("touchMove", a, b);
+    await check(0, 24, zoom);
+    await touch("touchEnd", a);
+    await check(0, 24, zoom);
+    await touch("touchMove", { ...b, x: b.x - box.width * 0.02 });
+    await check(-12, 24, zoom);
+    await editing(page);
+    expect(await gate.evaluate((probe) => probe.width())).toBeUndefined();
+    await touch("touchEnd");
+    await expect.poll(() => gate.evaluate((probe) => probe.width())).toBe(1600);
+    await editing(page);
+    expect(await band.boundingBox()).toEqual(target);
+    await gate.evaluate((probe) => probe.release());
+    await expect(tile(page)).toBeVisible();
+    expect(await band.boundingBox()).toEqual(target);
+    const print = await saveIndividual(page);
+
+    await button(page, "Back to review").click();
+    await button(page, "Adjust crop").click();
+    await page.locator(".mat").tap({ position: { x: 4, y: 75 } });
+    await expect(page.getByText(/Crop selected/)).toBeVisible();
+    await button(page, "Reset framing").click();
+    if (rotated) await slider("Rotate").press("PageUp");
+    for (const [name, steps] of [
+      ["Horizontal", -4],
+      ["Vertical", 8],
+      ["Zoom", zoom - 100],
+    ] as const) {
+      for (let i = 0; i < Math.abs(steps); i++)
+        await slider(name).press(steps < 0 ? "ArrowLeft" : "ArrowRight");
+    }
+    await check(-12, 24, zoom);
+    expect((await saveIndividual(page)).equals(print)).toBe(true);
+  });
+}
 
 test("phone dragging handles cancellation, a second finger, pen release outside and reset", async ({
   page,
@@ -178,16 +367,12 @@ test("phone dragging handles cancellation, a second finger, pen release outside 
   await page.setViewportSize({ width: 390, height: 844 });
   await transformed(page);
   const box = await bounds(page.locator(".crop-frame"));
-  const cdp = await page.context().newCDPSession(page);
+  const { cdp, touch } = await touchInput(page);
   const finger = (ratio: number, id = 1) => ({
     id,
     x: box.x + box.width * ratio,
     y: box.y + box.height / 2,
   });
-  const touch = (
-    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
-    ...touchPoints: ReturnType<typeof finger>[]
-  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
   const horizontal = page.getByRole("slider", { name: "Horizontal" });
   await touch("touchStart", finger(0.4));
   await touch("touchMove", finger(0.7));
@@ -198,6 +383,13 @@ test("phone dragging handles cancellation, a second finger, pen release outside 
   await touch("touchMove", finger(0.4));
   await touch("touchStart", finger(0.4), finger(0.8, 2));
   await touch("touchMove", finger(0.2), finger(0.9, 2));
+  await expect(horizontal).toHaveValue("-75");
+  await expect(page.getByRole("slider", { name: "Zoom" })).toHaveValue("210");
+  await touch("touchMove", finger(0.05), finger(0.95, 2));
+  await expect(horizontal).toHaveValue("-126");
+  await expect(page.getByRole("slider", { name: "Zoom" })).toHaveValue("250");
+  await touch("touchMove", finger(0.4), finger(0.8, 2));
+  await touch("touchEnd", finger(0.8, 2));
   await touch("touchEnd");
   await expect(horizontal).toHaveValue("0");
   await expect(tile(page)).toBeVisible();
@@ -226,6 +418,16 @@ test("phone dragging handles cancellation, a second finger, pen release outside 
   await touch("touchMove", { ...center, y: center.y - 75 });
   await touch("touchEnd");
   await expect.poll(() => view.evaluate((node) => node.scrollTop)).toBeGreaterThan(top);
+  await expect(page.getByRole("slider", { name: "Vertical" })).toHaveValue("0");
+  await button(page, "Back to crop").tap();
+  const mat = await bounds(page.locator(".mat"));
+  const outside = { id: 1, x: mat.x - 6, y: mat.y + mat.height / 2 };
+  const scroll = () => page.evaluate(() => window.scrollY);
+  const before = await scroll();
+  await touch("touchStart", outside);
+  await touch("touchMove", { ...outside, y: outside.y - 90 });
+  await touch("touchEnd");
+  await expect.poll(scroll).toBeGreaterThan(before);
   await expect(page.getByRole("slider", { name: "Vertical" })).toHaveValue("0");
 });
 
