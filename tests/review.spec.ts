@@ -185,6 +185,42 @@ async function touchInput(page: Page) {
   return { cdp, touch };
 }
 
+for (const deviceScaleFactor of [1, 3]) {
+  test.describe(`bottom mat edge at ${deviceScaleFactor}× density`, () => {
+    test.use({ deviceScaleFactor, viewport: { width: 390, height: 740 } });
+    test("a broad touch pans instead of hitting the toolbar or scrolling", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== "chromium", "Touch radius uses Chromium's browser protocol");
+      await adjustChart(page);
+      const { touch } = await touchInput(page);
+      const mat = await bounds(page.locator(".mat"));
+      const top = await page.evaluate(() => window.scrollY);
+      const vertical = page.getByRole("slider", { name: "Vertical" });
+      for (const [fraction, inset, dy, value] of [
+        [0.25, 4, -19, "-36"],
+        [0.75, 1, 19, "0"],
+      ] as const) {
+        const contact = {
+          id: 1,
+          x: mat.x + mat.width * fraction,
+          y: mat.y + mat.height - inset,
+          radiusX: 16,
+          radiusY: 16,
+        };
+        await touch("touchStart", contact);
+        await touch("touchMove", { ...contact, y: contact.y + dy });
+        await touch("touchEnd");
+        await expect(vertical).toHaveValue(value);
+        expect(await page.evaluate(() => window.scrollY)).toBe(top);
+      }
+      await button(page, "Inspect at 100%").tap({ position: { x: 22, y: 4 } });
+      await expect(button(page, "Fit crop")).toBeVisible();
+    });
+  });
+}
+
 test("losing capture, resizing and leaving Review settle only the last visible pan", async ({
   page,
 }) => {

@@ -234,6 +234,13 @@ main:has(> .review-workspace) {
   }
 }
 
+/* Keep expanded touch targets from stealing swipes on the bottom of the mat. */
+@media (any-pointer: coarse) {
+  .review-tools {
+    margin-top: 16px;
+  }
+}
+
 @container (width < 17rem) {
   .adjustment {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
