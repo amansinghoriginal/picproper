@@ -6,6 +6,7 @@ import { marker, png } from "./charts";
 import { alignSquareChart, stallDecode } from "./printTest";
 import { openPrivate, root, subpath, watchDownloadUrls } from "./privacy";
 import { readPrintPng } from "./readPrintPng";
+import { checkMargins } from "./sheet";
 
 test.use({ hasTouch: true });
 
@@ -66,8 +67,7 @@ async function sheet(page: Page, name: string, left: string[], right: string[]) 
   const rgb = await read(await download, name, true);
   checkPhoto(rgb, left, 150);
   checkPhoto(rgb, right, 1050);
-  const start = 3 * (1050 * 1800 + 750);
-  expect(rgb.subarray(start, start + 900).equals(Buffer.alloc(900))).toBe(true);
+  checkMargins(rgb);
 }
 
 test("mixed sheets keep import order, repeat only the empty slot and apply counts first", async ({

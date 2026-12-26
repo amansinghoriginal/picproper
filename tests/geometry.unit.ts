@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   type CropInput,
+  eyeHeightFromBottom,
   type Frame,
   fitCrop,
   type Marks,
   type Matrix,
   mapPoint,
+  outsideEyeBand,
+  projectFrame,
 } from "../src/core/geometry.ts";
 
 const source = { width: 600, height: 600 };
@@ -234,6 +237,29 @@ test("eye band is a tip; horizontal offset and insufficient source pixels are wa
   }
   const result = valid(input, { ...identity, scale: 600 / 599.99 });
   assert.deepEqual(result.findings, [{ severity: "warning", code: "resolution" }]);
+});
+
+test("an uncovered crop still has a projected eye midpoint at both inclusive band edges", () => {
+  const frame = { ...identity, center: { x: 303, y: 300 } };
+  for (const [edge, direction] of [
+    [187.5, -1],
+    [262.5, 1],
+  ] as const) {
+    for (const distance of [0, 5e-10, 2e-9, 0.01]) {
+      const y = edge + direction * distance;
+      const tilted = {
+        ...marks,
+        leftEye: { x: 240, y: y - 12 },
+        rightEye: { x: 360, y: y + 12 },
+      };
+      assert.deepEqual(fitCrop({ ...input, marks: tilted }, frame), {
+        ok: false,
+        findings: [{ severity: "error", code: "coverage" }],
+      });
+      const { output } = projectFrame(frame, tilted);
+      assert.equal(outsideEyeBand(eyeHeightFromBottom(output)), distance > 1e-9);
+    }
+  }
 });
 
 test("only babies skip the residual roll warning; age never changes the fit", () => {

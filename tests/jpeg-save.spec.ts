@@ -6,6 +6,7 @@ import { alignSquareChart, stallDecode, tracePreview } from "./printTest";
 import { openPrivate, root, subpath, watchDownloadUrls } from "./privacy";
 import { readPrintJpeg } from "./readPrintJpeg";
 import { readPrintPng } from "./readPrintPng";
+import { checkMargins } from "./sheet";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const format = (page: Page) => page.getByRole("combobox", { name: "File format" });
@@ -49,7 +50,9 @@ async function read(download: Download, name: string, shown?: Buffer) {
   if (shown) expect(bytes.equals(shown)).toBe(true);
   const sheet = name.includes("4x6");
   const reader = name.endsWith(".jpg") ? readPrintJpeg : readPrintPng;
-  return reader(bytes, sheet ? 1800 : 600, sheet ? 1200 : 600);
+  const rgb = reader(bytes, sheet ? 1800 : 600, sheet ? 1200 : 600);
+  if (sheet) checkMargins(rgb, reader === readPrintJpeg ? 6 : 0);
+  return rgb;
 }
 
 function compare(actual: Buffer, expected: Buffer, tolerance: number) {
@@ -69,6 +72,21 @@ function tile(sheet: Buffer, x: number) {
   }
   return rgb;
 }
+
+test("a single JPEG sheet keeps both copies clean and the labeled scale outside them", async ({
+  context,
+}) => {
+  const { page, close } = await openPrivate(context, root, true);
+  await page.locator("input[type=file]").setInputFiles(charts[0].input);
+  await alignSquareChart(page);
+  await button(page, "Use this photo").click();
+  await format(page).selectOption("JPEG");
+  const pending = page.waitForEvent("download");
+  await button(page, "Save JPEG").click();
+  const sheet = await read(await pending, "picproper-4x6.jpg");
+  for (const x of [150, 1050]) compare(tile(sheet, x), charts[0].rgb, 6);
+  await close();
+});
 
 test("offline downloads match each verified preview, mixed sheet and individual originals", async ({
   context,
@@ -209,8 +227,14 @@ test("a failed JPEG never falls back to PNG and copy changes replace the verifie
   await button(page, "Save JPEG").click();
   const sheet = await read(await updated, "picproper-4x6-1.jpg");
   for (const x of [150, 1050]) compare(tile(sheet, x), charts[0].rgb, 6);
+  await button(page, "Next sheet").click();
+  await expect(page.getByText(/Photo 2 twice · 1 spare/)).toBeVisible();
+  const spare = page.waitForEvent("download");
+  await button(page, "Save JPEG").click();
+  const last = await read(await spare, "picproper-4x6-2.jpg");
+  for (const x of [150, 1050]) compare(tile(last, x), charts[1].rgb, 6);
   await button(page, "Start over · Remove all photos").click();
   expect(await urls.evaluate((active) => active.size)).toBe(0);
   await close();
-  expect(downloads).toHaveLength(2);
+  expect(downloads).toHaveLength(3);
 });
