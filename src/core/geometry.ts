@@ -93,9 +93,18 @@ function validOrder({ leftEye, rightEye, crown, chin }: Marks) {
   return dx > 0 && side(crown) < 0 && side(chin) > 0;
 }
 
+export function eyeHeightFromBottom({ leftEye, rightEye }: Marks) {
+  return height - (leftEye.y + rightEye.y) / 2;
+}
+
+export function outsideEyeBand(eyeHeight: number) {
+  const { min, max } = preferences.eyeHeightFromBottom;
+  return eyeHeight < min * height - edgeTolerance || eyeHeight > max * height + edgeTolerance;
+}
+
 function advice(m: Measurements, age: Age): Advice[] {
   const findings: Advice[] = [];
-  const { pixelsPerInch, eyeHeightFromBottom, maxRollDegrees } = preferences;
+  const { pixelsPerInch, maxRollDegrees } = preferences;
   const rollLimit = maxRollDegrees[age];
   // Compare unrounded pixels with the same tolerance as the fitted boundaries.
   if (
@@ -117,10 +126,7 @@ function advice(m: Measurements, age: Age): Advice[] {
   if (m.sourceWidth < preferences.minSourceWidth - edgeTolerance) {
     findings.push({ severity: "warning", code: "resolution" });
   }
-  if (
-    m.eyeHeightFromBottom < eyeHeightFromBottom.min * height - edgeTolerance ||
-    m.eyeHeightFromBottom > eyeHeightFromBottom.max * height + edgeTolerance
-  ) {
+  if (outsideEyeBand(m.eyeHeightFromBottom)) {
     findings.push({ severity: "tip", code: "eye-height" });
   }
   return findings;
@@ -175,7 +181,7 @@ export function fitCrop({ source, marks, age }: CropInput, adjustment?: Frame): 
     headHeight: output.chin.y - output.crown.y,
     headroom: output.crown.y,
     horizontalOffset: (output.leftEye.x + output.rightEye.x - width) / 2,
-    eyeHeightFromBottom: height - (output.leftEye.y + output.rightEye.y) / 2,
+    eyeHeightFromBottom: eyeHeightFromBottom(output),
     rollDegrees:
       (Math.atan2(output.rightEye.y - output.leftEye.y, output.rightEye.x - output.leftEye.x) *
         180) /

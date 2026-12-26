@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { png } from "./charts";
 import { installPrintFixture } from "./printTest";
@@ -8,8 +9,8 @@ test("the upright tile and every sheet pixel match the chart and print dimension
   page,
 }) => {
   const result = await page.evaluate(
-    async (bytes) => {
-      const { PhotoSession, crop, renderTile, renderSheet } = window.printTest;
+    async ({ bytes, svg }) => {
+      const { PhotoSession, crop, renderTile, renderSheet, sheetRegion } = window.printTest;
       const session = new PhotoSession();
       await session.select(new Blob([new Uint8Array(bytes)]));
       const photo = session.snapshot().photo;
@@ -17,6 +18,23 @@ test("the upright tile and every sheet pixel match the chart and print dimension
       const tile = await session.withOriginal(photo, (image) => renderTile(image, crop(photo)));
       if (!tile) throw new Error("Missing tile");
       const sheet = renderSheet(tile);
+
+      // Use the project SVG as the reference and rasterize the exact caption with this engine's font.
+      const mark = new Image();
+      mark.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      await mark.decode();
+      const reference = new OffscreenCanvas(1800, 1200).getContext("2d", {
+        willReadFrequently: true,
+      });
+      if (!reference) throw new Error("Missing comparison");
+      reference.fillStyle = "white";
+      reference.fillRect(0, 0, 1800, 1200);
+      reference.drawImage(mark, 1624, 96, 80, 80);
+      reference.fillStyle = "#18223c";
+      reference.font = "500 40px system-ui, sans-serif";
+      reference.textAlign = "center";
+      reference.fillText("Check: 1 inch (25.4 mm)", 900, 1098, 600);
+      const margins = reference.getImageData(0, 0, 1800, 1200).data;
 
       // The input's EXIF 6 rotates the four quadrants clockwise.
       const blue = [0, 0, 255];
@@ -29,17 +47,16 @@ test("the upright tile and every sheet pixel match the chart and print dimension
       }
       const black = [0, 0, 0];
       const white = [255, 255, 255];
+      let iconError = 0;
       function layout(x: number, y: number) {
-        const u = x % 900;
-        if (u >= 150 && u < 750 && y >= 300 && y < 900) return chart(u - 150, y - 300);
-        const vertical = u === 149 || u === 150 || u === 749 || u === 750;
-        const horizontal = y === 299 || y === 300 || y === 899 || y === 900;
-        if (vertical && ((y >= 252 && y < 288) || (y >= 912 && y < 948))) return black;
-        if (horizontal && ((u >= 102 && u < 138) || (u >= 762 && u < 798))) return black;
-        if (x >= 750 && x < 1050 && (y === 1050 || y === 1051)) return black;
-        return white;
+        const region = sheetRegion(x, y);
+        if (region === "photo") return chart((x % 900) - 150, y - 300);
+        if (region === "black") return black;
+        if (region === "white") return white;
+        const i = (y * 1800 + x) * 4;
+        return margins.subarray(i, i + 3);
       }
-      function check({ width, height, data }: ImageData, expected: typeof chart) {
+      function check({ width, height, data }: ImageData, expected: typeof layout) {
         for (let y = 0; y < height; y++) {
           for (let x = 0; x < width; x++) {
             const color = expected(x, y);
@@ -50,17 +67,31 @@ test("the upright tile and every sheet pixel match the chart and print dimension
               data[i + 2] !== color[2] ||
               data[i + 3] !== 255
             ) {
+              // SVG and canvas can antialias the same paths slightly differently.
+              if (sheetRegion(x, y) === "icon" && data[i + 3] === 255) {
+                for (let c = 0; c < 3; c++)
+                  iconError += Math.abs(Number(data[i + c]) - Number(color[c]));
+                continue;
+              }
               return { x, y, color, actual: [...data.slice(i, i + 4)] };
             }
           }
         }
         return [width, height, data.BYTES_PER_ELEMENT];
       }
-      return { tile: check(tile, chart), sheet: check(sheet, layout) };
+      return { tile: check(tile, chart), sheet: check(sheet, layout), iconError };
     },
-    [...png(6, 600, 600).buffer],
+    {
+      bytes: [...png(6, 600, 600).buffer],
+      svg: (await readFile("src/ui/mark.svg", "utf8")).replace(
+        "<svg ",
+        '<svg width="80" height="80" ',
+      ),
+    },
   );
-  expect(result).toEqual({ tile: [600, 600, 1], sheet: [1800, 1200, 1] });
+  expect(result.tile).toEqual([600, 600, 1]);
+  expect(result.sheet).toEqual([1800, 1200, 1]);
+  expect(result.iconError / (80 * 80 * 3)).toBeLessThan(2);
 });
 
 test("a color swatch is converted to sRGB, not just relabeled", async ({ page }) => {

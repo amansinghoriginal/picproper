@@ -54,7 +54,7 @@ In a batch, using or skipping a photo advances to the next undecided one. Return
 
 Each session starts with lossless PNG. If your print service needs JPEG, change **File format** to **JPEG**, check the new preview and choose **Save JPEG**. The `.jpg` files use high-quality compression, which can change colors slightly.
 
-Order a standard 4 × 6 inch print without cropping or scaling. Before cutting, measure the black line below the photos: it should be exactly one inch. Open **Printing tips** for details.
+Order a standard 4 × 6 inch print without cropping or scaling. Before cutting, measure the black line below the photos: it should be exactly one inch (25.4 mm). Open **Printing tips** for details.
 
 Choose **Individual** to save just the photo shown or **Save all** for one clean 600 × 600 file per selection. Print counts and spares don’t apply. If your browser blocks multiple downloads, open **Missing files? Save separately** and choose the missing photos.
 

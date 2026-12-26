@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import type { CropResult } from "../core/geometry";
+import { type CropResult, eyeHeightFromBottom, outsideEyeBand } from "../core/geometry";
 import { headRange, printTile, usPassportPrint } from "../profiles/usPassportPrint";
 import type { PhotoSession } from "../session/PhotoSession";
 import type { Framing, Review } from "../session/Review";
@@ -7,26 +7,22 @@ import type { Framing, Review } from "../session/Review";
 const { width, height } = printTile;
 const { preferences } = usPassportPrint;
 const { eyeHeightFromBottom: band } = preferences;
-type Crop = Extract<CropResult, { ok: true }>;
 
-function outsideBand(crop: Crop) {
-  return crop.findings.some(({ code }) => code === "eye-height");
+function outsideBand({ projection }: Review) {
+  return outsideEyeBand(eyeHeightFromBottom(projection.output));
 }
 
 export function Guides({ review }: { review: Review }) {
-  const { crop, projection } = review;
-  const { crown, chin, leftEye, rightEye } = projection.output;
+  const { crown, chin, leftEye, rightEye } = review.projection.output;
   const margin = preferences.minHeadroom * height;
   return (
     <svg className="guides" aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
-      {crop.ok && (
-        <rect
-          className={outsideBand(crop) ? "amber" : "green"}
-          y={(1 - band.max) * height}
-          width={width}
-          height={(band.max - band.min) * height}
-        />
-      )}
+      <rect
+        className={outsideBand(review) ? "amber" : "green"}
+        y={(1 - band.max) * height}
+        width={width}
+        height={(band.max - band.min) * height}
+      />
       <path strokeDasharray="9 7" d={`M${width / 2} 0v${height} M0 ${margin}h${width}`} />
       <path d={`M0 ${crown.y}h${width} M0 ${chin.y}h${width}`} />
       <path d={`M${leftEye.x} ${leftEye.y}L${rightEye.x} ${rightEye.y}`} />
@@ -173,42 +169,48 @@ export function Adjust({ framing, session }: { framing: Framing; session: PhotoS
   );
 }
 
-export function Measurements({ review }: { review: Review }) {
-  const { crop, pixels } = review;
-  if (!crop.ok) return <p>Measurements unavailable until all four points and corners fit.</p>;
+function CropValues({ crop }: { crop: CropResult }) {
+  if (!crop.ok) return <p>Other measurements unavailable until all four points and corners fit.</p>;
   const m = crop.measurements;
   const percent = (value: number) => `${((100 * value) / height).toFixed(1)}%`;
   const headWarning = crop.findings.some(({ code }) => code === "head-size");
-  const outside = outsideBand(crop);
+  return (
+    <dl aria-live="polite" aria-atomic="true">
+      <dt>Head height</dt>
+      <dd>
+        {(m.headHeight / preferences.pixelsPerInch).toFixed(3)} in ·{" "}
+        {headWarning ? "Out of range" : "In range"}
+      </dd>
+      <dt>Above crown</dt>
+      <dd>{percent(m.headroom)}</dd>
+      <dt>From center</dt>
+      <dd>
+        {Math.abs(m.horizontalOffset).toFixed(1)} px{" "}
+        {m.horizontalOffset < 0 ? "left" : m.horizontalOffset > 0 ? "right" : ""}
+      </dd>
+      <dt>Eye tilt</dt>
+      <dd>{m.rollDegrees.toFixed(1)}°</dd>
+      <dt>Source width</dt>
+      <dd>{m.sourceWidth.toFixed(1)} px</dd>
+      <dt>Eyes from bottom</dt>
+      <dd>{percent(m.eyeHeightFromBottom)}</dd>
+    </dl>
+  );
+}
+
+export function Measurements({ review }: { review: Review }) {
+  const { crop, pixels } = review;
+  const outside = outsideBand(review);
   return (
     <div className="measurements">
-      <dl aria-live="polite" aria-atomic="true">
-        <dt>Head height</dt>
-        <dd>
-          {(m.headHeight / preferences.pixelsPerInch).toFixed(3)} in ·{" "}
-          {headWarning ? "Out of range" : "In range"}
-        </dd>
-        <dt>Above crown</dt>
-        <dd>{percent(m.headroom)}</dd>
-        <dt>From center</dt>
-        <dd>
-          {Math.abs(m.horizontalOffset).toFixed(1)} px{" "}
-          {m.horizontalOffset < 0 ? "left" : m.horizontalOffset > 0 ? "right" : ""}
-        </dd>
-        <dt>Eye tilt</dt>
-        <dd>{m.rollDegrees.toFixed(1)}°</dd>
-        <dt>Source width</dt>
-        <dd>{m.sourceWidth.toFixed(1)} px</dd>
-        <dt>Eyes from bottom</dt>
-        <dd>{percent(m.eyeHeightFromBottom)}</dd>
-      </dl>
-      <p className={outside ? "amber" : "green"}>
+      <CropValues crop={crop} />
+      <p className={outside ? "amber" : "green"} aria-live="polite" aria-atomic="true">
         Eye band: {outside ? "Out of range" : "In range"}
       </p>
       <p>
         The required head height is {headRange}. Other limits are PicProper guidance. The{" "}
-        {band.min * 100}–{band.max * 100}% eye band is a tip, not a passport rule. Values shown are
-        rounded.
+        {band.min * 100}–{band.max * 100}% eye band is a tip, not a passport rule.
+        {crop.ok && " Values shown are rounded."}
       </p>
       <p>
         {pixels

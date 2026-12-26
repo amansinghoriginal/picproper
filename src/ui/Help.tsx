@@ -82,7 +82,8 @@ export function PrintingTips() {
       </p>
       <p>
         Measure the black line below the photos on the print. It should be exactly{" "}
-        <strong>one inch</strong>. If not, check the print size and reprint without scaling.
+        <strong>one inch (25.4 mm)</strong>. If not, check the print size and reprint without
+        scaling.
       </p>
       <p>
         Cut along the guides. Each square should measure {requirements.width} ×{" "}

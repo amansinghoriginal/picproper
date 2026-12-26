@@ -125,6 +125,28 @@ export function renderTile(original: ImageBitmap, crop: CropResult) {
   return checkRaster(context.getImageData(0, 0, printTile.width, printTile.height), printTile);
 }
 
+// Draw the 40-unit artwork from ui/mark.svg locally, even if the logo failed to load.
+function drawMark(context: OffscreenCanvasRenderingContext2D) {
+  const inset = 96;
+  context.save();
+  context.translate(printSheet.width - inset - 80, inset);
+  context.scale(2, 2);
+  context.fillStyle = "#304fe8";
+  context.beginPath();
+  context.roundRect(0, 0, 40, 40, 11);
+  context.fill();
+  context.strokeStyle = "white";
+  context.lineWidth = 2.5;
+  context.lineCap = context.lineJoin = "round";
+  context.stroke(new Path2D("M8 15V9h6m12 0h6v6m0 10v6h-6m-12 0H8v-6"));
+  context.fillStyle = "white";
+  context.beginPath();
+  context.arc(20, 16, 4.5, 0, Math.PI * 2);
+  context.fill();
+  context.fill(new Path2D("M12 28a8 6 0 0 1 16 0Z"));
+  context.restore();
+}
+
 export function renderSheet(left: ImageData, right = left) {
   checkRaster(left, printTile);
   if (right !== left) checkRaster(right, printTile);
@@ -150,6 +172,12 @@ export function renderSheet(left: ImageData, right = left) {
       context.fillRect(start + printTile.width + gap, y - 1, tick, 2);
     }
   }
-  context.fillRect((width - pixelsPerInch) / 2, height - top / 2, pixelsPerInch, 2);
+  const ruler = height - top / 2;
+  context.fillRect((width - pixelsPerInch) / 2, ruler, pixelsPerInch, 2);
+  drawMark(context);
+  context.fillStyle = "#18223c";
+  context.font = "500 40px system-ui, sans-serif";
+  context.textAlign = "center";
+  context.fillText("Check: 1 inch (25.4 mm)", width / 2, ruler + 48, 2 * pixelsPerInch);
   return checkRaster(context.getImageData(0, 0, width, height), printSheet);
 }

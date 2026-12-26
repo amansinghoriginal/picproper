@@ -150,7 +150,7 @@ export function Save({
             aria-label={
               individual
                 ? `${summary}, square crop without guides`
-                : `Print sheet: ${summary}, cutting guides and a one-inch line`
+                : `Print sheet: ${summary}, cutting guides and a one-inch (25.4 mm) scale line`
             }
             hidden={!file.ready}
           />
