@@ -158,8 +158,14 @@ export function useFramingDrag(square: RefObject<HTMLElement | null>, session?: 
         window.addEventListener("resize", finish, { signal });
         window.addEventListener("blur", finish, { signal });
       };
+      // Chromium can treat a fast drag as a fling and consume the next toolbar tap.
+      const preventFling = (event: TouchEvent) => {
+        if (stop && event.cancelable) event.preventDefault();
+      };
+      mat.addEventListener("touchstart", preventFling, { passive: false });
       mat.addEventListener("pointerdown", down);
       return () => {
+        mat.removeEventListener("touchstart", preventFling);
         mat.removeEventListener("pointerdown", down);
         window.removeEventListener("resize", releaseHeight);
         releaseHeight();
