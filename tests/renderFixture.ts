@@ -5,6 +5,7 @@ export { encodePng, PngError } from "../src/core/exportPng";
 export { RenderError, renderSheet, renderTile } from "../src/core/render";
 export { assessQuality } from "../src/profiles/usPassportQuality";
 export { PhotoSession } from "../src/session/PhotoSession";
+export { sheetRegion } from "./sheet";
 export { fitCrop };
 
 export function crop(source: Size, adjustment: Partial<Frame> = {}) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { marker, phoneChart } from "./charts.ts";
 import { readPrintPng } from "./readPrintPng.ts";
+import { checkMargins } from "./sheet.ts";
 
 export function readMatchingSheet(file: Buffer) {
   assert(!file.includes(marker), "Source tag found");
@@ -15,11 +16,7 @@ export function readMatchingSheet(file: Buffer) {
     nonwhite ||= left.some((byte) => byte !== 255);
   }
   assert(nonwhite, "Blank tiles");
-  const ruler = Buffer.alloc(1800 * 3, 255);
-  ruler.fill(0, 750 * 3, 1050 * 3);
-  for (const y of [1050, 1051]) {
-    assert(rgb.subarray(y * 5400, (y + 1) * 5400).equals(ruler), "Incorrect scale line");
-  }
+  checkMargins(rgb);
   return rgb;
 }
 
@@ -27,7 +24,7 @@ if (import.meta.main) {
   const file = process.argv[2];
   if (file) {
     readMatchingSheet(readFileSync(file));
-    console.log("OK: RGB8 1800 × 1200, no optional metadata, matching tiles and scale line");
+    console.log("OK: RGB8 1800 × 1200, no optional metadata, matching tiles and sheet margins");
   } else {
     writeFileSync("phone-chart.png", phoneChart().buffer, { flag: "wx" });
     console.log("Created phone-chart.png");
